@@ -30,7 +30,7 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 | Extensão de quadril (normal e cruzada no crossover) | Uni | quadril |
 | Glúteo no cabo (coice) | Uni | quadril |
 | Elevação de pernas | Uni | quadril |
-| Hip thrust e elevação pélvica (ponte) | Uni | quadril (joelho fixo) |
+| Hip thrust e elevação pélvica (ponte) | Multi | quadril + joelho (joelho se move e recebe carga) |
 | Supino, desenvolvimento, puxadas, remadas, barra fixa | Multi | ombro + cotovelo |
 | Agachamento, leg press, afundo, passada, búlgaro | Multi | quadril + joelho (+ tornozelo) |
 | Stiff, levantamento terra | Multi | quadril + joelho |
@@ -39,8 +39,8 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 
 ## Hip thrust e elevação pélvica
 
-- Pela regra acima, conta a articulação que **se move**. No hip thrust e na ponte, o quadril faz o movimento e o joelho fica em ângulo quase fixo (ele estabiliza, não se move). Por isso entram como **uniarticulares**.
-- Ponto em aberto: a pelve e o tronco também se movem nesse exercício. Se isso mudar a conta, a classificação volta para multi.
+- Ficam como **multiarticulares**. O quadril faz o movimento principal, mas o joelho também se move e recebe carga. O estudo de biomecânica do hip thrust (PubMed 33780488) encontrou demanda relevante no joelho, além do quadril.
+- Critério usado: se uma articulação que não é a principal também se move ou recebe carga de forma relevante, o exercício é multiarticular.
 
 ## Como conferir um exercício novo
 
