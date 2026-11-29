@@ -2380,6 +2380,8 @@ function biPar(d, idx){
   return !!((x[idx] && x[idx].bi) || (idx > 0 && x[idx-1] && x[idx-1].bi));
 }
 // ===== Como fazer: boneco 3D com Three.js (carregado só ao abrir) =====
+// desligado para os alunos: a revisão dos bonecos fica na página privada de teste
+const BONECO_ALUNO = false;
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js';
 const MOB_TXT = {
   'mob-tornozelo-parede': 'Mão apoiada na parede e pé da frente à frente. Leve o joelho para frente, sobre os dedos, sem tirar o calcanhar do chão. 12 de cada lado.',
@@ -2492,7 +2494,7 @@ function exBlock(d, it, idx){
       (S.isOwner ? el('button',{class:'link', style:'color:var(--mut)', text:'✕', 'aria-label':'Apagar série', onclick:() => { it.sets.splice(si, 1); if (!it.sets.some(x => !isWarm(x.t))) it.sets.push({r:'', kg:''}); saveDraft(); render(); }}) : null));
   });
   return el('div',{class:'card pad', style:'margin-top:10px'},
-    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}), (MOB_IDS.has(it.ex) ? el('button',{class:'link', style:'font-size:13px;white-space:nowrap;margin-left:8px', text:'Ver como fazer', onclick:() => bonecoAbrir(it.ex)}) : null),
+    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}), (BONECO_ALUNO && MOB_IDS.has(it.ex) ? el('button',{class:'link', style:'font-size:13px;white-space:nowrap;margin-left:8px', text:'Ver como fazer', onclick:() => bonecoAbrir(it.ex)}) : null),
       el('button',{class:'link', style:'font-size:22px;line-height:1;padding:0 6px;color:var(--tx)', text:'…', 'aria-label':'Opções do exercício', onclick:() => exMenu(d, idx)})),
     (it.prescr || it.aq || it.ap || it.desc) ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Prescrito: '+prescrTxt(it)}) : null,
     el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets) : 'Primeira vez com este exercício'}),
