@@ -1617,7 +1617,7 @@ function normDesc(v){
   const secs = /min/i.test(s) ? n * 60 : n;
   return [30, 45, 60, 90, 120].reduce((a, b) => Math.abs(b - secs) < Math.abs(a - secs) ? b : a) + 's';
 }
-function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: semPrep(i.ex) ? 0 : (+i.ap || 0), desc:normDesc(i.desc), bloco: i.bloco === 'prep' ? 'prep' : 'main', sr:+i.sr || 0, rmin:+i.rmin || 0, rmax:+i.rmax || 0, uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo})); }
+function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: semPrep(i.ex) ? 0 : (+i.ap || 0), desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:+i.rmin || 0, rmax:+i.rmax || 0, uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo})); }
 const roundLoad = x => x >= 20 ? Math.round(x/2.5)*2.5 : Math.max(1, Math.round(x));
 const isWarm = t => t === 'A' || t === 'P';
 const prepTxt = i => [i.aq ? i.aq+' aquec.' : '', i.ap ? i.ap+' aprox.' : ''].filter(Boolean).join(' + ');
@@ -1661,7 +1661,9 @@ const MOB_TEMPO = new Set(['mckenzie-cobra','superman','postura-crianca','cao-ol
 // mobilidade, pranchas e abdômen não têm aquecimento nem aproximação (feeder)
 const semPrep = ex => MOB_IDS.has(ex) || exGrupo(ex) === 'Abdômen';
 const sugestaoSeries = ex => { const b = sugestaoBase(ex); return semPrep(ex) ? {...b, aq:0, ap:0} : b; };
-const sugestaoBase = ex => MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
+// isométricos (segurar a posição): sempre por tempo, 30 s
+const ISO_TEMPO = new Set(['prancha','prancha-lateral','hollow-hold','abdominal-vela']);
+const sugestaoBase = ex => ISO_TEMPO.has(ex) ? {aq:0, ap:0, sr:3, rmin:30, rmax:30, desc:'60s', tempo:true} : MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
 function applySplit(d, nome){
   d.nome = nome;
   d.itens = SPLITS[nome].map(ex => ({ex, nome:exNome(ex), prescr:'', ...sugestaoSeries(ex), uni:false}));
@@ -2554,7 +2556,7 @@ function addEx(id){
   const d = S.draft; if (!d) return;
   if (S.draftKind === 'coach'){
     if (S.swapIdx != null && d.itens[S.swapIdx]){ d.itens[S.swapIdx] = {...d.itens[S.swapIdx], ex:id, nome:exNome(id), ...sugestaoSeries(id)}; S.swapIdx = null; }
-    else d.itens.push({ex:id, nome:exNome(id), prescr:'', ...sugestaoSeries(id), uni:false, bloco: S.novoBloco || 'main'});
+    else d.itens.push({ex:id, nome:exNome(id), prescr:'', ...sugestaoSeries(id), uni:false, bloco: semPrep(id) ? 'prep' : (S.novoBloco || 'main')});
     S.novoBloco = null;
     S.pickQ = ''; S.pickG = 'Todos'; go('coach'); S.restoreY = null; { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); } return;
   }
