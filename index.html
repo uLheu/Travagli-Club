@@ -1845,7 +1845,7 @@ function dragHandle(d, idx, getCard){
 // Presets da Preparação: entram sozinhos no treino de superior ou inferior, pelo nome do treino
 const PREP_PRESET = {
   sup: [{ex:'ombro-passagem-bastao', reps:12}, {ex:'mob-escapula', reps:12}, {ex:'mob-livro-parede', reps:12}],
-  inf: [{ex:'mob-tornozelo-parede', reps:10}, {ex:'mob-quadril-circulos', reps:10}, {ex:'mob-gluteo-figura4'}]
+  inf: [{ex:'mob-tornozelo-parede', reps:10}, {ex:'mob-quadril-90-90', reps:10}, {ex:'mob-gluteo-figura4'}]
 };
 function tipoPreset(nome){
   const n = String(nome || '').toLowerCase();
@@ -1860,7 +1860,7 @@ function aplicarPreset(d){
   d.presetFeito = true;
   const novos = PREP_PRESET[t].map(p => {
     const it = {ex:p.ex, nome:exNome(p.ex), prescr:'', ...sugestaoSeries(p.ex), uni:false, bloco:'prep'};
-    if (p.reps){ it.rmin = p.reps; it.rmax = p.reps; }
+    if (p.reps){ it.rmin = p.reps; it.rmax = p.reps; it.tempo = false; }
     return it;
   });
   d.itens.unshift(...novos);
