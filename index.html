@@ -1282,11 +1282,14 @@ function fichaView(){
     el('div',{class:'mut', style:'margin-top:6px', text:'O vencimento é calculado sozinho: personal 4 semanas, consultoria 6 semanas. Dá para ajustar.'})));
   // treinos montados (caderno do aluno), em ordem A, B, C...
   const trs = comLetra(S.fichaTreinos || []).sort(byNome);
+  const imp = el('textarea',{rows:6, placeholder:'A\nAgachamento Hack\nMesa Flexora\n\nB\nSupino Inclinado Halteres\n…', style:'width:100%;box-sizing:border-box'});
+  const impBtn = el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'Importar treinos', onclick:() => importarTreinos(id, imp.value)});
   wrap.append(el('div',{class:'card pad'}, el('div',{class:'nm', text:'🏋️ Treinos no caderno do aluno'}),
     trs.length ? el('div',{}, ...trs.map(t => el('div',{class:'row', style:'margin-top:10px;align-items:center'},
         el('div',{style:'flex:1'}, el('div',{class:'nm', text:rotulo(t)}), el('div',{class:'mut', style:'font-size:12px', text:(t.itens||[]).length+' exercícios · enviado '+fmtDate(dstr(new Date(t.ts)))})),
         el('button',{class:'btn ghost sm', text:'Editar', onclick:() => openCoach(id, t)}))))
       : el('div',{class:'mut', style:'margin-top:6px', text:'Nenhum treino enviado ainda.'}),
+    el('div',{style:'margin-top:14px'}, el('div',{class:'mut', style:'font-size:12px;margin-bottom:6px', text:'Importar treinos: uma linha com a letra (A, B…) e, abaixo, um exercício por linha'}), imp, impBtn),
     el('div',{class:'row', style:'gap:8px;margin-top:12px'},
       el('button',{class:'btn sm', style:'flex:1', text:'＋ Novo treino', onclick:() => openCoach(id, null)}),
       el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }}))));
@@ -1630,6 +1633,29 @@ go = function(tab, extra){ if (tab === 'user' && S.tab !== 'user') S.prevTab = S
 
 
 // ---------- treinos montados pelo coach e biblioteca ----------
+// importa treinos colados: a letra numa linha e os exercícios embaixo; nomes do catálogo são reconhecidos
+async function importarTreinos(uid, texto){
+  const grupos = {}; let letra = null;
+  for (const l of texto.split('\n').map(s => s.trim()).filter(Boolean)){
+    if (/^[A-Z]$/.test(l)){ letra = l; grupos[l] = grupos[l] || []; continue; }
+    if (letra) grupos[letra].push(l);
+  }
+  const letras = Object.keys(grupos).filter(k => grupos[k].length);
+  if (!letras.length) return toast('Nenhum treino encontrado. Escreva a letra (A, B…) em uma linha antes dos exercícios');
+  const slug = s => 'txt-' + s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+  let ts = Date.now();
+  await w(async () => {
+    for (const k of letras){
+      const itens = grupos[k].map(nome => {
+        const cat = exAll().find(x => x[1].toLowerCase() === nome.toLowerCase());
+        const ex = cat ? cat[0] : slug(nome);
+        return {ex, nome: cat ? cat[1] : nome, prescr:'', ...sugestaoSeries(ex), uni:false};
+      });
+      await S.db.doc('treinos/'+uid+'/'+newId()).set({letra:k, nome:'', ts:ts++, itens});
+    }
+  }, 'Treinos importados ✓');
+  render();
+}
 // descanso antigo (texto livre, minutos ou vazio) vira a opção mais próxima: 30, 45, 60, 90 ou 120 segundos
 function normDesc(v){
   const s = String(v || ''), n = parseFloat(s.replace(',', '.'));
