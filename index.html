@@ -1927,11 +1927,13 @@ function startLogFromAssigned(tr){
   S.draftKind = 'log';
   S.draft = {id:newId(), date:today(), nome:rotulo(at), itens: treinoItens(at.itens).map(i => {
     const last = lastOf(i.ex);
+    const alvo = i.rmin ? (i.rmin === i.rmax || !i.rmax ? String(i.rmin) : i.rmin+'–'+i.rmax) : '';
     let work = last ? last.sets.map(x => ({r:x.r ?? '', kg:x.kg ?? ''})) : [{r:'',kg:''}];
+    work = work.map(w => alvo ? {...w, phTxt: alvo + (i.tempo ? ' s' : '')} : w);
     const m = String(i.prescr || '').match(/^\s*(\d+)\s*[x×]/i), n = i.sr || (m ? Math.min(10, +m[1]) : 0);
     if (n){ const ref = work[work.length-1]; work = [...Array(n)].map((_, k) => ({...(work[k] || ref)})); }
     const base = last ? Math.max(0, ...last.sets.map(x => +x.kg || 0)) : 0;
-    return {ex:i.ex, nome:i.nome, prescr:i.prescr, aq:i.aq, ap:i.ap, desc:i.desc, uni:i.uni, bi:i.bi, tempo:i.tempo, sets:[...prepSets(i.aq, i.ap, base), ...work]};
+    return {ex:i.ex, nome:i.nome, prescr:i.prescr, aq:i.aq, ap:i.ap, desc:i.desc, uni:i.uni, bi:i.bi, tempo:i.tempo, bloco:i.bloco, sr:i.sr, rmin:i.rmin, rmax:i.rmax, sets:[...prepSets(i.aq, i.ap, base), ...work]};
   })};
   saveDraft(); go('logsess'); { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); }
 }
@@ -2488,7 +2490,7 @@ function exBlock(d, it, idx){
     const lb = s.t || String(n);
     return el('div',{class:'srow'+(s.done ? ' done' : '')},
       el('button',{class:'stype'+(s.t ? ' t'+s.t : '')+(S.isOwner ? '' : ' ro'), text:lb, 'aria-label': S.isOwner ? 'Mudar tipo da série' : 'Tipo da série', ...(S.isOwner ? {onclick:() => { s.t = SET_TYPES[(SET_TYPES.indexOf(s.t || '') + 1) % SET_TYPES.length]; if (!s.t) delete s.t; saveDraft(); render(); }} : {disabled:true})}),
-      el('input',{type:'number', inputmode:'numeric', placeholder: s.phR ? String(s.phR) : (it.tempo ? 'seg' : 'reps'), value: s.r ?? '', oninput: e => { s.r = e.target.value; saveDraft(); }}),
+      el('input',{type:'number', inputmode:'numeric', placeholder: s.phR ? String(s.phR) : (s.phTxt || (it.tempo ? 'seg' : 'reps')), value: s.r ?? '', oninput: e => { s.r = e.target.value; saveDraft(); }}),
       MOB_IDS.has(it.ex) ? el('span') : el('input',{type:'number', inputmode:'decimal', step:'any', placeholder: s.phKg ? s.phKg+' kg' : 'kg', value: s.kg ?? '', oninput: e => { s.kg = e.target.value; saveDraft(); }}),
       el('button',{class:'scheck'+(s.done ? ' on' : ''), text:'✓', 'aria-label':'Série feita', onclick:() => toggleDone(it, s)}),
       (S.isOwner ? el('button',{class:'link', style:'color:var(--mut)', text:'✕', 'aria-label':'Apagar série', onclick:() => { it.sets.splice(si, 1); if (!it.sets.some(x => !isWarm(x.t))) it.sets.push({r:'', kg:''}); saveDraft(); render(); }}) : null));
