@@ -1887,7 +1887,7 @@ function startLogFromAssigned(tr){
     const m = String(i.prescr || '').match(/^\s*(\d+)\s*[x×]/i), n = i.sr || (m ? Math.min(10, +m[1]) : 0);
     if (n){ const ref = work[work.length-1]; work = [...Array(n)].map((_, k) => ({...(work[k] || ref)})); }
     const base = last ? Math.max(0, ...last.sets.map(x => +x.kg || 0)) : 0;
-    return {ex:i.ex, nome:i.nome, prescr:i.prescr, aq:i.aq, ap:i.ap, desc:i.desc, uni:i.uni, sets:[...prepSets(i.aq, i.ap, base), ...work]};
+    return {ex:i.ex, nome:i.nome, prescr:i.prescr, aq:i.aq, ap:i.ap, desc:i.desc, uni:i.uni, bi:i.bi, sets:[...prepSets(i.aq, i.ap, base), ...work]};
   })};
   saveDraft(); go('logsess'); { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); }
 }
@@ -2209,6 +2209,11 @@ function sessionView(){
   return wrap;
 }
 
+// exercício que faz dupla com o anterior ou com o seguinte (bi-set)
+function biPar(d, idx){
+  const x = (d && d.itens) || [];
+  return !!((x[idx] && x[idx].bi) || (idx > 0 && x[idx-1] && x[idx-1].bi));
+}
 function exBlock(d, it, idx){
   const last = lastOf(it.ex);
   let n = 0;
@@ -2223,7 +2228,7 @@ function exBlock(d, it, idx){
       (S.isOwner ? el('button',{class:'link', style:'color:var(--mut)', text:'✕', 'aria-label':'Apagar série', onclick:() => { it.sets.splice(si, 1); if (!it.sets.some(x => !isWarm(x.t))) it.sets.push({r:'', kg:''}); saveDraft(); render(); }}) : null));
   });
   return el('div',{class:'card pad', style:'margin-top:10px'},
-    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it), style:'flex:1'}),
+    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}),
       el('button',{class:'link', style:'font-size:22px;line-height:1;padding:0 6px;color:var(--tx)', text:'…', 'aria-label':'Opções do exercício', onclick:() => exMenu(d, idx)})),
     (it.prescr || it.aq || it.ap || it.desc) ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Prescrito: '+prescrTxt(it)}) : null,
     el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets) : 'Primeira vez com este exercício'}),
