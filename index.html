@@ -340,8 +340,8 @@ if ('serviceWorker' in navigator){
   ind.style.cssText = 'position:fixed;left:50%;top:0;transform:translate(-50%,-60px);z-index:60;background:var(--card2);color:var(--acc);border:1px solid var(--acc);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .15s';
   document.body.append(ind);
   let y0 = null, dist = 0;
-  const recarregar = () => location.replace(location.pathname + '?v=' + Date.now());
-  const pedirAtualizar = () => { if (S.draft && S.draftKind === 'coach') confirmSheet('Atualizar a tela?', 'O treino que você está montando ainda não foi enviado e pode ser perdido.', recarregar, 'Atualizar'); else recarregar(); };
+  const recarregar = () => { savePlanState(); location.replace(location.pathname + '?v=' + Date.now()); };
+  const pedirAtualizar = () => { if ((S.draft && S.draftKind === 'coach') || S.plan) confirmSheet('Atualizar a tela?', 'O treino que você está montando ainda não foi enviado e pode ser perdido.', recarregar, 'Atualizar'); else recarregar(); };
   document.addEventListener('touchstart', e => { const topo = (document.scrollingElement || document.documentElement).scrollTop <= 2 && window.scrollY <= 2;
     y0 = (topo && e.touches.length === 1) ? e.touches[0].clientY : null; dist = 0; }, {passive:true});
   document.addEventListener('touchmove', e => {
@@ -539,6 +539,8 @@ function go(tab, extra){
 
 async function render(){
   if (!S.loaded.members) return;
+  if (!S.planChecked){ S.planChecked = true; if (S.isOwner) restorePlanState(); }
+  savePlanState();
   const main = $('#main');
   if (!S.members.has(S.me)){
     $('#nav').style.display = 'none'; $('#plusBtn').style.display = 'none';
@@ -2069,6 +2071,32 @@ function sessList(list, mine){
 // rascunho do treino em andamento (fica no aparelho)
 function saveDraft(){ try { if (S.draft && S.draftKind !== 'coach') localStorage.setItem('tc-draft-'+S.me, JSON.stringify(S.draft)); } catch(e){} }
 function clearDraft(){ try { localStorage.removeItem('tc-draft-'+S.me); } catch(e){} }
+// planilha em andamento: fica guardada no aparelho e volta sozinha se o app for atualizado ou fechado
+function savePlanState(){
+  if (!S.planChecked || !S.me) return;
+  try {
+    const k = 'tc-plan-'+S.me;
+    if (!S.plan){ localStorage.removeItem(k); return; }
+    if (S.planBlock != null) syncBloco();
+    localStorage.setItem(k, JSON.stringify({plan:S.plan, planBlock:S.planBlock ?? null}));
+  } catch(e){}
+}
+function restorePlanState(){
+  try {
+    const v = localStorage.getItem('tc-plan-'+S.me); if (!v) return;
+    const s = JSON.parse(v); if (!s || !s.plan) return;
+    S.plan = s.plan; S.planBlock = s.planBlock ?? null; S.planPick = false; S.coachFor = s.plan.uid || null;
+    const b = S.planBlock != null ? S.plan.blocos[S.planBlock] : null;
+    if (b){
+      S.draftKind = 'coach';
+      S.draft = {kind:'coach', id:newId(), docId:b.docId, letra:b.letra, nome:b.nome, pasta:'', itens:b.itens};
+      S.tab = 'coach';
+    } else S.tab = 'plan';
+  } catch(e){}
+}
+setInterval(savePlanState, 2000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') savePlanState(); });
+window.addEventListener('pagehide', savePlanState);
 function loadDraft(){ try { const v = localStorage.getItem('tc-draft-'+S.me); return v ? JSON.parse(v) : null; } catch(e){ return null; } }
 
 const SET_TYPES = ['', 'A', 'P', 'D', 'F'];
