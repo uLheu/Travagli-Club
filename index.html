@@ -1617,7 +1617,7 @@ function normDesc(v){
   const secs = /min/i.test(s) ? n * 60 : n;
   return [30, 45, 60, 90, 120].reduce((a, b) => Math.abs(b - secs) < Math.abs(a - secs) ? b : a) + 's';
 }
-function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq:+i.aq || 0, ap:+i.ap || 0, desc:normDesc(i.desc), bloco: i.bloco === 'prep' ? 'prep' : 'main', sr:+i.sr || 0, rmin:+i.rmin || 0, rmax:+i.rmax || 0, uni:!!i.uni})); }
+function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq:+i.aq || 0, ap:+i.ap || 0, desc:normDesc(i.desc), bloco: i.bloco === 'prep' ? 'prep' : 'main', sr:+i.sr || 0, rmin:+i.rmin || 0, rmax:+i.rmax || 0, uni:!!i.uni, bi:!!i.bi})); }
 const roundLoad = x => x >= 20 ? Math.round(x/2.5)*2.5 : Math.max(1, Math.round(x));
 const isWarm = t => t === 'A' || t === 'P';
 const prepTxt = i => [i.aq ? i.aq+' aquec.' : '', i.ap ? i.ap+' aprox.' : ''].filter(Boolean).join(' + ');
@@ -1791,6 +1791,8 @@ function coachBlock(d, it, idx){
     el('select',{style:'width:100%', onchange: e => { it[k] = +e.target.value; }}, ...[...Array(max+1).keys()].map(n => el('option',{value:n, text: n ? String(n) : zero, selected: (+it[k] || 0) === n}))));
   const num = (k, lbl) => sel(k, lbl, 3, 'Nenhuma');
   const uniBtn = el('button',{class:'chip'+(it.uni ? ' on' : ''), style:'margin-top:8px', text:'Unilateral', onclick:() => { it.uni = !it.uni; render(); }});
+  const seguinte = d.itens[idx + 1];
+  const biBtn = seguinte ? el('button',{class:'chip'+(it.bi ? ' on' : ''), style:'margin-top:8px;margin-left:8px', text:'Bi-set com o próximo', onclick:() => { it.bi = !it.bi; render(); }}) : null;
   const trab = el('div',{class:'row', style:'gap:10px;margin-top:8px'}, sel('sr','Séries',4,'—'), sel('rmin','Reps de',20,'—'), sel('rmax','até',20,'—'));
   const prep = el('div',{class:'row', style:'gap:10px;margin-top:8px'}, num('aq','Aquecimento'), num('ap','Aproximação (feeder)'));
   const desc = el('div',{style:'margin-top:10px'}, el('label',{text:'Descanso', style:'font-size:12px'}),
@@ -1800,7 +1802,7 @@ function coachBlock(d, it, idx){
     el('button',{class:'link', style:'color:var(--mut);font-size:12px;white-space:nowrap', text: it.bloco === 'prep' ? '→ principal' : '→ preparação', onclick:() => { it.bloco = it.bloco === 'prep' ? 'main' : 'prep'; saveDraft(); render(); }}),
       el('button',{class:'link', style:'margin-left:auto;font-size:13px', text:'trocar', onclick:() => { S.retY = window.scrollY; S.swapIdx = idx; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}),
       el('button',{class:'link', style:'margin-left:14px;color:var(--mut);font-size:13px', text:'remover', onclick:() => { d.itens.splice(idx,1); render(); }})),
-    uniBtn, trab, prep, desc, pr);
+    el('div',{class:'row', style:'flex-wrap:wrap'}, uniBtn, biBtn), trab, prep, desc, pr);
   return card;
 }
 // arrastar para reordenar: segure a alça e puxe para cima ou para baixo
