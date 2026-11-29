@@ -1654,11 +1654,11 @@ const UNI_ARTIC = new Set(['mob-tornozelo-parede','mob-tornozelo-rotacao','mob-q
   'triceps-corda','triceps-barra-polia','triceps-testa','triceps-frances-halter','triceps-coice','triceps-maquina',
   'cadeira-extensora','cadeira-flexora','mesa-flexora','cadeira-abdutora','cadeira-adutora','gluteo-polia','elevacao-pernas',
   'panturrilha-em-pe','panturrilha-sentado']);
-// mobilidade: 1 série; "cada lado" quando for lateral; por tempo quando for isométrica
+// mobilidade: 1 série de 10 (o treino de superior sobrescreve para 12); "cada lado" quando for lateral; por tempo quando for isométrica
 const MOB_IDS = new Set(['mob-escapula','mob-livro-parede','mob-tornozelo-parede','mob-tornozelo-rotacao','mob-quadril-90-90','mob-quadril-circulos','mob-flexor-quadril','mob-gluteo-figura4','mob-isquiotibial','mob-adutores','mob-torax-rotacao','mob-torax-rolo','gato-vaca','mckenzie-cobra','superman','bird-dog','dead-bug','peitoral-porta','ombro-circulos','ombro-rotacao-externa-elastico','ombro-pendulo','ombro-passagem-bastao','wall-slide','cao-olhando-baixo','postura-crianca','mob-agachamento','mob-punho']);
 const MOB_LADO = new Set(['mob-livro-parede','mob-tornozelo-parede','mob-tornozelo-rotacao','mob-quadril-90-90','mob-quadril-circulos','mob-flexor-quadril','mob-gluteo-figura4','mob-isquiotibial','mob-adutores','mob-torax-rotacao','ombro-circulos','ombro-rotacao-externa-elastico','ombro-pendulo','ombro-passagem-bastao','wall-slide','peitoral-porta','dead-bug','bird-dog','mob-punho']);
 const MOB_TEMPO = new Set(['mckenzie-cobra','superman','postura-crianca','cao-olhando-baixo','mob-quadril-90-90','mob-flexor-quadril','mob-gluteo-figura4','mob-isquiotibial','mob-adutores','peitoral-porta','dead-bug','bird-dog']);
-const sugestaoSeries = ex => MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 12, rmax: MOB_TEMPO.has(ex) ? 30 : 12, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
+const sugestaoSeries = ex => MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
 function applySplit(d, nome){
   d.nome = nome;
   d.itens = SPLITS[nome].map(ex => ({ex, nome:exNome(ex), prescr:'', ...sugestaoSeries(ex), uni:false}));
@@ -1844,7 +1844,7 @@ function dragHandle(d, idx, getCard){
 }
 // Presets da Preparação: entram sozinhos no treino de superior ou inferior, pelo nome do treino
 const PREP_PRESET = {
-  sup: [{ex:'ombro-passagem-bastao'}, {ex:'mob-escapula'}, {ex:'mob-livro-parede'}],
+  sup: [{ex:'ombro-passagem-bastao', reps:12}, {ex:'mob-escapula', reps:12}, {ex:'mob-livro-parede', reps:12}],
   inf: [{ex:'mob-tornozelo-parede', reps:10}, {ex:'mob-quadril-circulos', reps:10}, {ex:'mob-gluteo-figura4'}]
 };
 function tipoPreset(nome){
