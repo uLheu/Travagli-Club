@@ -2180,7 +2180,7 @@ function lastOf(exId){
   }
   return null;
 }
-const fmtSets = sets => sets.map(x => (x.t ? x.t+' ' : '')+(x.r ?? '–')+'×'+(x.kg != null && x.kg !== '' ? x.kg+'kg' : '—')).join(' · ');
+const fmtSets = (sets, semKg) => sets.map(x => (x.t ? x.t+' ' : '')+(x.r ?? '–')+(semKg ? '' : '×'+(x.kg != null && x.kg !== '' ? x.kg+'kg' : '—'))).join(' · ');
 
 function logbookView(){
   const wrap = el('div');
@@ -2489,7 +2489,7 @@ function exBlock(d, it, idx){
     return el('div',{class:'srow'+(s.done ? ' done' : '')},
       el('button',{class:'stype'+(s.t ? ' t'+s.t : '')+(S.isOwner ? '' : ' ro'), text:lb, 'aria-label': S.isOwner ? 'Mudar tipo da série' : 'Tipo da série', ...(S.isOwner ? {onclick:() => { s.t = SET_TYPES[(SET_TYPES.indexOf(s.t || '') + 1) % SET_TYPES.length]; if (!s.t) delete s.t; saveDraft(); render(); }} : {disabled:true})}),
       el('input',{type:'number', inputmode:'numeric', placeholder: s.phR ? String(s.phR) : (it.tempo ? 'seg' : 'reps'), value: s.r ?? '', oninput: e => { s.r = e.target.value; saveDraft(); }}),
-      el('input',{type:'number', inputmode:'decimal', step:'any', placeholder: s.phKg ? s.phKg+' kg' : 'kg', value: s.kg ?? '', oninput: e => { s.kg = e.target.value; saveDraft(); }}),
+      MOB_IDS.has(it.ex) ? el('span') : el('input',{type:'number', inputmode:'decimal', step:'any', placeholder: s.phKg ? s.phKg+' kg' : 'kg', value: s.kg ?? '', oninput: e => { s.kg = e.target.value; saveDraft(); }}),
       el('button',{class:'scheck'+(s.done ? ' on' : ''), text:'✓', 'aria-label':'Série feita', onclick:() => toggleDone(it, s)}),
       (S.isOwner ? el('button',{class:'link', style:'color:var(--mut)', text:'✕', 'aria-label':'Apagar série', onclick:() => { it.sets.splice(si, 1); if (!it.sets.some(x => !isWarm(x.t))) it.sets.push({r:'', kg:''}); saveDraft(); render(); }}) : null));
   });
@@ -2497,7 +2497,7 @@ function exBlock(d, it, idx){
     el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}), (BONECO_ALUNO && MOB_IDS.has(it.ex) ? el('button',{class:'link', style:'font-size:13px;white-space:nowrap;margin-left:8px', text:'Ver como fazer', onclick:() => bonecoAbrir(it.ex)}) : null),
       el('button',{class:'link', style:'font-size:22px;line-height:1;padding:0 6px;color:var(--tx)', text:'…', 'aria-label':'Opções do exercício', onclick:() => exMenu(d, idx)})),
     (it.prescr || it.aq || it.ap || it.desc) ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Prescrito: '+prescrTxt(it)}) : null,
-    el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets) : 'Primeira vez com este exercício'}),
+    el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets, MOB_IDS.has(it.ex)) : 'Primeira vez com este exercício'}),
     ...rows,
     (S.isOwner ? el('button',{class:'btn ghost sm', style:'margin-top:10px', text:'+ série', onclick:() => { const ws = it.sets.filter(x => !isWarm(x.t)); const p = ws[ws.length-1] || {}; it.sets.push({r:p.r || '', kg:p.kg || ''}); saveDraft(); render(); }}) : null));
 }
