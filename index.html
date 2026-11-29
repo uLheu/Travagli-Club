@@ -543,7 +543,7 @@ async function render(){
     main.replaceChildren(onboarding());
     return;
   }
-  $('#nav').style.display = 'flex'; $('#plusBtn').style.display = ['ficha','coach','biblio','logbook','logsess','logpick','progresso','acervo'].includes(S.tab) ? 'none' : 'flex';
+  $('#nav').style.display = 'flex'; $('#plusBtn').style.display = ['ficha','plan','coach','biblio','logbook','logsess','logpick','progresso','acervo'].includes(S.tab) ? 'none' : 'flex';
   $('#meBtn').replaceChildren(avatar(S.me));
   const ids = [...S.members.keys()];
   try { S.profiles = await S.user.profiles(ids); } catch(e){}
@@ -561,6 +561,7 @@ async function render(){
   else if (S.tab === 'logbook') view = logbookView();
   else if (S.tab === 'logsess') view = sessionView();
   else if (S.tab === 'logpick') view = pickerView();
+  else if (S.tab === 'plan') view = planView();
   else if (S.tab === 'coach') view = coachView();
   else if (S.tab === 'biblio') view = biblioView();
   else if (S.tab === 'progresso') view = progressView();
@@ -1285,10 +1286,10 @@ function fichaView(){
   wrap.append(el('div',{class:'card pad'}, el('div',{class:'nm', text:'🏋️ Treinos no caderno do aluno'}),
     trs.length ? el('div',{}, ...trs.map(t => el('div',{class:'row', style:'margin-top:10px;align-items:center'},
         el('div',{style:'flex:1'}, el('div',{class:'nm', text:rotulo(t)}), el('div',{class:'mut', style:'font-size:12px', text:(t.itens||[]).length+' exercícios · enviado '+fmtDate(dstr(new Date(t.ts)))})),
-        el('button',{class:'btn ghost sm', text:'Editar', onclick:() => openCoach(id, t)}))))
+        el('button',{class:'btn ghost sm', text:'Editar', onclick:() => openPlan(id)}))))
       : el('div',{class:'mut', style:'margin-top:6px', text:'Nenhum treino enviado ainda.'}),
     el('div',{class:'row', style:'gap:8px;margin-top:12px'},
-      el('button',{class:'btn sm', style:'flex:1', text:'＋ Novo treino', onclick:() => openCoach(id, null)}),
+      el('button',{class:'btn sm', style:'flex:1', text:'＋ Nova planilha', onclick:() => openPlan(id)}),
       el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }}))));
   // avaliações
   const avs = S.fichaAvs;
@@ -1680,6 +1681,59 @@ function applySplit(d, nome){
   d.itens = SPLITS[nome].map(ex => ({ex, nome:exNome(ex), prescr:'', ...sugestaoSeries(ex), uni:false}));
   render();
 }
+// ---------- planilha: um aluno, vários blocos (A, B, C...) montados juntos ----------
+const proxLetraPlano = blocos => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !blocos.some(b => b.letra === l)) || '';
+function openPlan(uid){
+  const blocos = comLetra(S.fichaTreinos || []).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', itens:treinoItens(t.itens)}));
+  S.plan = {uid, blocos, removed:[]};
+  S.planBlock = null; S.coachFor = uid;
+  go('plan');
+}
+function editBloco(i){
+  const b = S.plan.blocos[i];
+  S.planBlock = i; S.draftKind = 'coach';
+  S.draft = {kind:'coach', id:newId(), docId:b.docId, letra:b.letra, nome:b.nome, pasta:'', itens:b.itens};
+  go('coach');
+}
+function syncBloco(){
+  const P = S.plan, d = S.draft;
+  if (P && d && S.planBlock != null && P.blocos[S.planBlock]){ const b = P.blocos[S.planBlock]; b.itens = d.itens; b.nome = (d.nome || '').trim(); }
+}
+function planView(){
+  const P = S.plan; if (!P){ go('area'); return el('div'); }
+  const wrap = el('div');
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
+    el('button',{class:'link', text:'← Voltar', onclick:() => { S.plan = null; openFicha(P.uid); }}),
+    el('h2',{text:'Planilha de '+nick(P.uid), style:'margin:0'})));
+  wrap.append(el('div',{class:'mut', style:'margin:8px 0 12px', text:'Monte todos os treinos de uma vez. Cada letra é um bloco (A, B, C…). Toque em um bloco para escolher os exercícios.'}));
+  P.blocos.forEach((b, i) => wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
+    el('div',{class:'row', style:'align-items:center;gap:10px'},
+      el('b',{text:'('+b.letra+')', style:'min-width:30px'}),
+      el('input',{placeholder:'Nome do bloco (ex.: Pernas 1)', value:b.nome, style:'flex:1;min-width:0', oninput: e => { b.nome = e.target.value; }})),
+    el('div',{class:'mut', style:'font-size:12px;margin-top:6px', text:b.itens.length+' exercícios'}),
+    el('div',{class:'row', style:'gap:14px;margin-top:8px;align-items:center'},
+      el('button',{class:'link', text:'Escolher exercícios', onclick:() => editBloco(i)}),
+      el('button',{class:'link', style:'margin-left:auto;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover o bloco '+b.letra+'?', 'Ele some da planilha quando você enviar.', () => { if (b.docId) P.removed.push(b.docId); P.blocos.splice(i,1); render(); }, 'Remover')})))));
+  wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:6px', text:'＋ Novo bloco ('+proxLetraPlano(P.blocos)+')', onclick:() => { P.blocos.push({docId:null, letra:proxLetraPlano(P.blocos), nome:'', itens:[]}); render(); }}));
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Enviar planilha para o aluno', disabled: !P.blocos.some(b => b.itens.length), onclick:() => confirmSheet('Enviar a planilha para '+nick(P.uid)+'?', 'Ele vai ver todos os blocos no caderno dele.', () => sendPlano(), 'Enviar')}));
+  return wrap;
+}
+async function sendPlano(){
+  const P = S.plan; if (!P) return;
+  const uid = P.uid;
+  const comItens = P.blocos.filter(b => b.itens.length);
+  if (!comItens.length) return toast('Adicione pelo menos um exercício em um bloco');
+  const vazios = P.blocos.filter(b => !b.itens.length && b.docId).map(b => b.docId);
+  const ok = await w(async () => {
+    const ts = Date.now();
+    for (const [k, b] of comItens.entries()){
+      b.docId = b.docId || newId();
+      await S.db.doc('treinos/'+uid+'/'+b.docId).set({letra:b.letra || null, nome:(b.nome || '').trim() || 'Treino', ts:ts+k, itens:treinoItens(b.itens)});
+    }
+    for (const docId of [...P.removed, ...vazios]) await S.db.doc('treinos/'+uid+'/'+docId).delete().catch(()=>{});
+  }, 'Planilha enviada ✓');
+  if (ok){ S.plan = null; S.planBlock = null; openFicha(uid); }
+}
 function openCoach(id, cur){
   S.coachFor = id || null;
   S.draftKind = 'coach';
@@ -1743,10 +1797,11 @@ function coachView(){
   const d = S.draft;
   if (!d || d.kind !== 'coach'){ go(S.coachFor ? 'area' : 'biblio'); return el('div'); }
   const id = S.coachFor;
+  const emPlano = S.planBlock != null && !!S.plan;
   const wrap = el('div');
   wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
-    el('button',{class:'link', text:'← Voltar', onclick:() => { S.draft = null; if (id) openFicha(id); else go('biblio'); }}),
-    el('h2',{text: id ? 'Treino de '+nick(id) : (d.lib ? 'Editar treino' : 'Novo treino'), style:'margin:0'})));
+    el('button',{class:'link', text: emPlano ? '← Planilha' : '← Voltar', onclick:() => { if (emPlano){ syncBloco(); S.draft = null; S.planBlock = null; go('plan'); return; } S.draft = null; if (id) openFicha(id); else go('biblio'); }}),
+    el('h2',{text: emPlano ? 'Bloco '+d.letra : (id ? 'Treino de '+nick(id) : (d.lib ? 'Editar treino' : 'Novo treino')), style:'margin:0'})));
   wrap.append(el('label',{text:'Nome do treino'}), el('input',{placeholder:'Ex.: peito e tríceps (a letra A, B, C já vem sozinha)', value: d.nome || '', style:'width:100%', oninput: e => { d.nome = e.target.value; }}));
   wrap.append(el('label',{text:'Pasta (para organizar a biblioteca)'}), el('input',{placeholder:'Ex.: Hipertrofia, Hyrox, Iniciante', value: d.pasta || '', style:'width:100%', oninput: e => { d.pasta = e.target.value; }}));
   wrap.append(el('label',{text:'Divisão (já traz 8 exercícios sugeridos)'}));
@@ -1758,12 +1813,12 @@ function coachView(){
   if (!d.itens.length) wrap.append(el('div',{class:'mut', style:'padding:14px 0', text:'Adicione os exercícios. No caderno do aluno eles já aparecem escolhidos.'}));
   comBlocos(wrap, d.itens, (it, idx) => coachBlock(d, it, idx));
   wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:12px', text:'＋ Adicionar exercício', onclick:() => { S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}));
-  wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:10px', text:'Salvar na biblioteca', disabled: !d.itens.length, onclick: async () => {
+  if (!emPlano) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:10px', text:'Salvar na biblioteca', disabled: !d.itens.length, onclick: async () => {
     const data = {nome:(d.nome || '').trim() || 'Treino sem nome', pasta:(d.pasta || '').trim(), ts:Date.now(), itens:treinoItens(d.itens)};
     const ok = await w(() => S.db.doc('biblioteca/'+d.id).set(data), 'Salvo na biblioteca ✓');
     if (ok && !id){ S.draft = null; go('biblio'); }
   }}));
-  if (id) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Enviar para o aluno', disabled: !d.itens.length, onclick: () => confirmSheet('Enviar este treino para '+nick(id)+'?', 'Ele vai ver este treino no caderno dele.', () => sendTreino(id, d), 'Enviar')}));
+  if (id && !emPlano) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Enviar para o aluno', disabled: !d.itens.length, onclick: () => confirmSheet('Enviar este treino para '+nick(id)+'?', 'Ele vai ver este treino no caderno dele.', () => sendTreino(id, d), 'Enviar')}));
   return wrap;
 }
 async function sendTreino(uid, d){
