@@ -1688,6 +1688,8 @@ function applySplit(d, nome){
 // ---------- planilha: um aluno, vários blocos (A, B, C...) montados juntos ----------
 const proxLetraPlano = blocos => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !blocos.some(b => b.letra === l)) || '';
 function openPlan(uid, grupo){
+  // já tem uma planilha deste aluno aberta (ex.: recuperada ao reabrir o app): não apaga o que está montado
+  if (uid != null && S.plan && !S.plan.lib && S.plan.uid === uid){ S.planPick = false; S.planBlock = null; go('plan'); return; }
   if (uid == null){
     const blocos = grupo ? grupo.slice().sort((x,y) => (x.letra||'Z').localeCompare(y.letra||'Z')).map(t => ({docId:t.id, letra:t.letra||'', nome:t.nome||'', itens:treinoItens(t.itens)})) : [];
     S.plan = {lib:true, planoId: grupo ? grupo[0].plano : newId(), nome: grupo ? (grupo[0].planoNome || '') : '', pasta: grupo ? (grupo[0].pasta || '') : '', blocos, removed:[]};
