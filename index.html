@@ -334,31 +334,6 @@ if ('serviceWorker' in navigator){
     });
   }).catch(() => {});
 }
-// puxar para atualizar: arraste para baixo a partir do topo da tela
-(() => {
-  const ind = document.createElement('div');
-  ind.style.cssText = 'position:fixed;left:50%;top:0;transform:translate(-50%,-60px);z-index:60;background:var(--card2);color:var(--acc);border:1px solid var(--acc);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .15s';
-  document.body.append(ind);
-  let y0 = null, dist = 0;
-  const recarregar = () => { savePlanState(); location.replace(location.pathname + '?v=' + Date.now()); };
-  const pedirAtualizar = () => { if ((S.draft && S.draftKind === 'coach') || S.plan) confirmSheet('Atualizar a tela?', 'O treino que você está montando ainda não foi enviado e pode ser perdido.', recarregar, 'Atualizar'); else recarregar(); };
-  document.addEventListener('touchstart', e => { const topo = (document.scrollingElement || document.documentElement).scrollTop <= 2 && window.scrollY <= 2;
-    y0 = (topo && e.touches.length === 1) ? e.touches[0].clientY : null; dist = 0; }, {passive:true});
-  document.addEventListener('touchmove', e => {
-    if (y0 == null) return;
-    dist = Math.max(0, e.touches[0].clientY - y0);
-    const d = Math.min(dist, 120);
-    ind.textContent = dist > 80 ? 'Solte para atualizar' : 'Puxe para atualizar';
-    ind.style.opacity = dist > 10 ? String(Math.min(1, dist / 60)) : '0';
-    ind.style.transform = 'translate(-50%,' + (d - 60) + 'px)';
-  }, {passive:true});
-  document.addEventListener('touchend', () => {
-    const solto = y0 != null && dist > 80;
-    y0 = null; dist = 0;
-    ind.style.opacity = '0'; ind.style.transform = 'translate(-50%,-60px)';
-    if (solto) pedirAtualizar();
-  }, {passive:true});
-})();
 // não recarrega sozinho (para não perder o que está sendo anotado); mostra um botão
 function mostrarAtualizacao(){
   if (document.getElementById('upd')) return;
@@ -2359,6 +2334,31 @@ function pickerView(){
 }
 
 boot().catch(e => { console.error(e); $('#main').replaceChildren(el('div',{class:'empty',text:'Algo deu errado ao abrir o app. Recarregue a página.'})); });
+// puxar para atualizar: arraste para baixo a partir do topo da tela
+{
+  const ind = document.createElement('div');
+  ind.style.cssText = 'position:fixed;left:50%;top:0;transform:translate(-50%,-60px);z-index:60;background:var(--card2);color:var(--acc);border:1px solid var(--acc);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .15s';
+  document.body.append(ind);
+  let y0 = null, dist = 0;
+  const recarregar = () => { savePlanState(); location.replace(location.pathname + '?v=' + Date.now()); };
+  const pedirAtualizar = () => { if ((S.draft && S.draftKind === 'coach') || S.plan) confirmSheet('Atualizar a tela?', 'O treino que você está montando ainda não foi enviado e pode ser perdido.', recarregar, 'Atualizar'); else recarregar(); };
+  document.addEventListener('touchstart', e => { const topo = (document.scrollingElement || document.documentElement).scrollTop <= 2 && window.scrollY <= 2;
+    y0 = (topo && e.touches.length === 1) ? e.touches[0].clientY : null; dist = 0; }, {passive:true});
+  document.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dist = Math.max(0, e.touches[0].clientY - y0);
+    const d = Math.min(dist, 120);
+    ind.textContent = dist > 80 ? 'Solte para atualizar' : 'Puxe para atualizar';
+    ind.style.opacity = dist > 10 ? String(Math.min(1, dist / 60)) : '0';
+    ind.style.transform = 'translate(-50%,' + (d - 60) + 'px)';
+  }, {passive:true});
+  document.addEventListener('touchend', () => {
+    const solto = y0 != null && dist > 80;
+    y0 = null; dist = 0;
+    ind.style.opacity = '0'; ind.style.transform = 'translate(-50%,-60px)';
+    if (solto) pedirAtualizar();
+  }, {passive:true});
+}
 })();
 </script>
 </body>
