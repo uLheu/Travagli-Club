@@ -1859,7 +1859,7 @@ function coachView(){
   if (!d.itens.length) wrap.append(el('div',{class:'mut', style:'padding:14px 0', text:'Adicione os exercícios. No caderno do aluno eles já aparecem escolhidos.'}));
   comBlocos(wrap, d.itens, (it, idx) => coachBlock(d, it, idx));
   wrap.append(el('div',{class:'row', style:'gap:8px;margin-top:12px'},
-    el('button',{class:'btn ghost', style:'flex:1', text:'＋ Preparação', onclick:() => { S.novoBloco = 'prep'; S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}),
+    el('button',{class:'btn ghost', style:'flex:1', text:'＋ Preparação', onclick:() => { S.novoBloco = 'prep'; S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Mobilidade'; go('logpick'); }}),
     el('button',{class:'btn ghost', style:'flex:1', text:'＋ Parte principal', onclick:() => { S.novoBloco = 'main'; S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }})));
   if (emPlano) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:10px', text:'OK, voltar à planilha', onclick:() => { syncBloco(); S.draft = null; S.planBlock = null; go('plan'); }}));
   if (!emPlano) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:10px', text:'Salvar na biblioteca', disabled: !d.itens.length, onclick: async () => {
