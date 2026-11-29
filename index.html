@@ -1617,7 +1617,7 @@ function normDesc(v){
   const secs = /min/i.test(s) ? n * 60 : n;
   return [30, 45, 60, 90, 120].reduce((a, b) => Math.abs(b - secs) < Math.abs(a - secs) ? b : a) + 's';
 }
-function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: semPrep(i.ex) ? 0 : (+i.ap || 0), desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:+i.rmin || 0, rmax:+i.rmax || 0, uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo})); }
+function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: semPrep(i.ex) ? 0 : (+i.ap || 0), desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:(ISO_TEMPO.has(i.ex) && !i.tempo) ? 30 : (+i.rmin || 0), rmax:(ISO_TEMPO.has(i.ex) && !i.tempo) ? 30 : (+i.rmax || 0), uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo || ISO_TEMPO.has(i.ex)})); }
 const roundLoad = x => x >= 20 ? Math.round(x/2.5)*2.5 : Math.max(1, Math.round(x));
 const isWarm = t => t === 'A' || t === 'P';
 const prepTxt = i => [i.aq ? i.aq+' aquec.' : '', i.ap ? i.ap+' aprox.' : ''].filter(Boolean).join(' + ');
