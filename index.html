@@ -1665,7 +1665,7 @@ const sugestaoSeries = ex => { const b = sugestaoBase(ex); return semPrep(ex) ? 
 const ISO_TEMPO = new Set(['prancha','prancha-lateral','hollow-hold','abdominal-canoa']);
 const ISO_SEG = {'abdominal-canoa': 15}; // padrão 30 s; canoa é 15 s
 const isoSeg = ex => ISO_SEG[ex] || 30;
-const sugestaoBase = ex => ISO_TEMPO.has(ex) ? {aq:0, ap:0, sr:3, rmin:isoSeg(ex), rmax:isoSeg(ex), desc:'60s', tempo:true} : MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
+const sugestaoBase = ex => ISO_TEMPO.has(ex) ? {aq:0, ap:0, sr:3, rmin:isoSeg(ex), rmax:isoSeg(ex), desc:'60s', tempo:true} : exGrupo(ex) === 'Abdômen' ? {aq:0, ap:0, sr:3, rmin:15, rmax:20, desc:'90s'} : MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
 function applySplit(d, nome){
   d.nome = nome;
   d.itens = SPLITS[nome].map(ex => ({ex, nome:exNome(ex), prescr:'', ...sugestaoSeries(ex), uni:false}));
