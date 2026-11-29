@@ -1683,11 +1683,22 @@ function applySplit(d, nome){
 }
 // ---------- planilha: um aluno, vários blocos (A, B, C...) montados juntos ----------
 const proxLetraPlano = blocos => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !blocos.some(b => b.letra === l)) || '';
-function openPlan(uid){
-  const blocos = comLetra(S.fichaTreinos || []).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', itens:treinoItens(t.itens)}));
-  S.plan = {uid, blocos, removed:[]};
-  S.planBlock = null; S.coachFor = uid;
+function openPlan(uid, grupo){
+  if (uid == null){
+    const blocos = grupo ? grupo.slice().sort((x,y) => (x.letra||'Z').localeCompare(y.letra||'Z')).map(t => ({docId:t.id, letra:t.letra||'', nome:t.nome||'', itens:treinoItens(t.itens)})) : [];
+    S.plan = {lib:true, planoId: grupo ? grupo[0].plano : newId(), nome: grupo ? (grupo[0].planoNome || '') : '', pasta: grupo ? (grupo[0].pasta || '') : '', blocos, removed:[]};
+  } else {
+    const blocos = comLetra(S.fichaTreinos || []).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', itens:treinoItens(t.itens)}));
+    S.plan = {uid, blocos, removed:[]};
+  }
+  S.planBlock = null; S.coachFor = uid || null;
   go('plan');
+}
+async function duplicarPlano(g){
+  const pid = newId(), ts = Date.now();
+  await w(async () => {
+    for (const [k,t] of g.entries()) await S.db.doc('biblioteca/'+newId()).set({nome:t.nome, letra:t.letra||null, pasta:t.pasta||'', ts:ts+k, itens:t.itens||[], plano:pid, planoNome:(g[0].planoNome||'Planilha')+' (cópia)'});
+  }, 'Duplicado ✓');
 }
 function editBloco(i){
   const b = S.plan.blocos[i];
@@ -1703,9 +1714,12 @@ function planView(){
   const P = S.plan; if (!P){ go('area'); return el('div'); }
   const wrap = el('div');
   wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
-    el('button',{class:'link', text:'← Voltar', onclick:() => { S.plan = null; openFicha(P.uid); }}),
-    el('h2',{text:'Planilha de '+nick(P.uid), style:'margin:0'})));
+    el('button',{class:'link', text:'← Voltar', onclick:() => { S.plan = null; if (P.lib) go('biblio'); else openFicha(P.uid); }}),
+    el('h2',{text: P.lib ? 'Planilha da biblioteca' : 'Planilha de '+nick(P.uid), style:'margin:0'})));
   wrap.append(el('div',{class:'mut', style:'margin:8px 0 12px', text:'Monte todos os treinos de uma vez. Cada letra é um bloco (A, B, C…). Toque em um bloco para escolher os exercícios.'}));
+  if (P.lib) wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px'},
+    el('label',{text:'Nome da planilha'}), el('input',{placeholder:'Ex.: Hipertrofia 6 semanas', value:P.nome || '', style:'width:100%', oninput: e => { P.nome = e.target.value; }}),
+    el('label',{text:'Pasta (opcional)', style:'margin-top:8px'}), el('input',{placeholder:'Ex.: Hipertrofia, Hyrox, Iniciante', value:P.pasta || '', style:'width:100%', oninput: e => { P.pasta = e.target.value; }})));
   P.blocos.forEach((b, i) => wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
     el('div',{class:'row', style:'align-items:center;gap:10px'},
       el('b',{text:'('+b.letra+')', style:'min-width:30px'}),
@@ -1715,7 +1729,7 @@ function planView(){
       el('button',{class:'link', text:'Escolher exercícios', onclick:() => editBloco(i)}),
       el('button',{class:'link', style:'margin-left:auto;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover o bloco '+b.letra+'?', 'Ele some da planilha quando você enviar.', () => { if (b.docId) P.removed.push(b.docId); P.blocos.splice(i,1); render(); }, 'Remover')})))));
   wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:6px', text:'＋ Novo bloco ('+proxLetraPlano(P.blocos)+')', onclick:() => { P.blocos.push({docId:null, letra:proxLetraPlano(P.blocos), nome:'', itens:[]}); render(); }}));
-  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Enviar planilha para o aluno', disabled: !P.blocos.some(b => b.itens.length), onclick:() => confirmSheet('Enviar a planilha para '+nick(P.uid)+'?', 'Ele vai ver todos os blocos no caderno dele.', () => sendPlano(), 'Enviar')}));
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text: P.lib ? 'Salvar planilha na biblioteca' : 'Enviar planilha para o aluno', disabled: !P.blocos.some(b => b.itens.length), onclick: () => P.lib ? sendPlano() : confirmSheet('Enviar a planilha para '+nick(P.uid)+'?', 'Ele vai ver todos os blocos no caderno dele.', () => sendPlano(), 'Enviar')}));
   return wrap;
 }
 async function sendPlano(){
@@ -1724,6 +1738,18 @@ async function sendPlano(){
   const comItens = P.blocos.filter(b => b.itens.length);
   if (!comItens.length) return toast('Adicione pelo menos um exercício em um bloco');
   const vazios = P.blocos.filter(b => !b.itens.length && b.docId).map(b => b.docId);
+  if (P.lib){
+    const okLib = await w(async () => {
+      const ts = Date.now();
+      for (const [k, b] of comItens.entries()){
+        b.docId = b.docId || newId();
+        await S.db.doc('biblioteca/'+b.docId).set({nome:(b.nome || '').trim() || 'Treino', letra:b.letra || null, pasta:(P.pasta || '').trim(), ts:ts+k, itens:treinoItens(b.itens), plano:P.planoId, planoNome:(P.nome || '').trim() || 'Planilha'});
+      }
+      for (const docId of [...P.removed, ...vazios]) await S.db.doc('biblioteca/'+docId).delete().catch(()=>{});
+    }, 'Planilha salva na biblioteca ✓');
+    if (okLib){ S.plan = null; S.planBlock = null; go('biblio'); }
+    return;
+  }
   const ok = await w(async () => {
     const ts = Date.now();
     for (const [k, b] of comItens.entries()){
@@ -1860,7 +1886,7 @@ function biblioView(){
     el('button',{class:'link', text:'← Voltar', onclick:() => { S.libSel = new Set(); S.libMode = null; go(loadMode ? 'coach' : 'area'); }}),
     el('h2',{text: loadMode ? 'Escolher da biblioteca' : 'Biblioteca de treinos', style:'margin:0'})));
   if (!S.biblio){ wrap.append(el('div',{class:'mut', text:'Carregando…'})); return wrap; }
-  if (!loadMode) wrap.append(el('button',{class:'btn ghost sm', style:'margin:12px 0', text:'＋ Novo treino (sem aluno)', onclick:() => { S.libSel = new Set(); openCoach(null, null); }}));
+  if (!loadMode) wrap.append(el('div',{class:'row', style:'gap:8px;margin:12px 0', }, el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Novo treino (sem aluno)', onclick:() => { S.libSel = new Set(); openCoach(null, null); }}), el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Nova planilha', onclick:() => openPlan(null, null)})));
 
   const lib = S.biblio;
   if (!lib.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big',text:'📚'}), 'Nenhum treino salvo ainda. Monte um treino e toque em "Salvar na biblioteca".')); return wrap; }
@@ -1868,7 +1894,22 @@ function biblioView(){
   const pastas = ['Todas', ...new Set(lib.map(t => t.pasta).filter(Boolean))];
   const pf = S.libPasta || 'Todas';
   wrap.append(el('div',{class:'chips', style:'margin:10px 0'}, ...pastas.map(p => el('button',{class:'chip'+(pf===p?' on':''), text:p, onclick:() => { S.libPasta = p; render(); }}))));
-  for (const t of lib.filter(t => pf === 'Todas' || t.pasta === pf)){
+  const vis = lib.filter(t => pf === 'Todas' || t.pasta === pf);
+  const grupos = new Map();
+  if (!loadMode) for (const t of vis) if (t.plano){ if (!grupos.has(t.plano)) grupos.set(t.plano, []); grupos.get(t.plano).push(t); }
+  for (const g of grupos.values()){
+    g.sort((a,b) => (a.letra||'Z').localeCompare(b.letra||'Z'));
+    const nomeP = g[0].planoNome || 'Planilha';
+    wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
+      el('div',{class:'nm', text:'📋 '+nomeP}),
+      el('div',{class:'mut', style:'font-size:12px', text: g.length+(g.length===1?' bloco':' blocos')+(g[0].pasta ? ' · '+g[0].pasta : '')}),
+      el('div',{style:'font-size:13px;margin-top:8px'}, ...g.map(t => el('div',{text:'('+(t.letra||'–')+') '+t.nome+' · '+(t.itens||[]).length+' exercícios'}))),
+      el('div',{class:'row', style:'gap:14px;margin-top:10px'},
+        el('button',{class:'link', text:'Editar', onclick:() => openPlan(null, g)}),
+        el('button',{class:'link', text:'Duplicar', onclick:() => duplicarPlano(g)}),
+        el('button',{class:'link', style:'color:var(--mut);margin-left:auto', text:'apagar', onclick:() => confirmSheet('Apagar "'+nomeP+'"?', 'Todos os blocos desta planilha serão apagados. Os alunos que já receberam não são afetados.', () => w(async () => { for (const t of g) await S.db.doc('biblioteca/'+t.id).delete(); }, 'Apagado'))}))));
+  }
+  for (const t of vis.filter(t => loadMode || !t.plano)){
     const itens = t.itens || [];
     const card = el('div',{class:'card pad', style:'margin-bottom:10px'});
     const top = el('div',{class:'row', style:'align-items:center;gap:10px'});
