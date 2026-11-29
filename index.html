@@ -1635,21 +1635,23 @@ go = function(tab, extra){ if (tab === 'user' && S.tab !== 'user') S.prevTab = S
 // ---------- treinos montados pelo coach e biblioteca ----------
 // texto colado: uma linha com a letra (ou "A - Pernas 1") e, abaixo, um exercício por linha
 function parseBlocos(texto){
-  const blocos = []; let cur = null;
+  const blocos = []; let cur = null, bloco = 'main';
   for (const l of texto.split('\n').map(s => s.trim()).filter(Boolean)){
     const m = l.match(/^([A-Z])(?:\s*[-–:]\s*(.+))?$/);
-    if (m){ cur = {letra:m[1], titulo: m[2] ? m[1]+' - '+m[2].trim() : m[1], nomes:[]}; blocos.push(cur); continue; }
-    if (cur) cur.nomes.push(l);
+    if (m){ cur = {letra:m[1], titulo: m[2] ? m[1]+' - '+m[2].trim() : m[1], nomes:[]}; blocos.push(cur); bloco = 'main'; continue; }
+    if (/^prepara[çc][ãa]o\s*:?$/i.test(l)){ bloco = 'prep'; continue; }
+    if (/^parte principal\s*:?$/i.test(l)){ bloco = 'main'; continue; }
+    if (cur) cur.nomes.push({nome:l, bloco});
   }
   return blocos.filter(x => x.nomes.length);
 }
 // nomes do catálogo são reconhecidos; os outros viram exercício próprio do treino
 function buildItens(nomes){
   const slug = s => 'txt-' + s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
-  return nomes.map(nome => {
+  return nomes.map(({nome, bloco}) => {
     const cat = exAll().find(x => x[1].toLowerCase() === nome.toLowerCase());
     const ex = cat ? cat[0] : slug(nome);
-    return {ex, nome: cat ? cat[1] : nome, prescr:'', ...sugestaoSeries(ex), uni:false};
+    return {ex, nome: cat ? cat[1] : nome, prescr:'', ...sugestaoSeries(ex), bloco, uni:false};
   });
 }
 async function importarTreinos(uid, texto){
@@ -1676,7 +1678,7 @@ function normDesc(v){
   const secs = /min/i.test(s) ? n * 60 : n;
   return [30, 45, 60, 90, 120].reduce((a, b) => Math.abs(b - secs) < Math.abs(a - secs) ? b : a) + 's';
 }
-function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq:+i.aq || 0, ap:+i.ap || 0, desc:normDesc(i.desc), sr:+i.sr || 0, rmin:+i.rmin || 0, rmax:+i.rmax || 0, uni:!!i.uni})); }
+function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq:+i.aq || 0, ap:+i.ap || 0, desc:normDesc(i.desc), bloco: i.bloco === 'prep' ? 'prep' : 'main', sr:+i.sr || 0, rmin:+i.rmin || 0, rmax:+i.rmax || 0, uni:!!i.uni})); }
 const roundLoad = x => x >= 20 ? Math.round(x/2.5)*2.5 : Math.max(1, Math.round(x));
 const isWarm = t => t === 'A' || t === 'P';
 const prepTxt = i => [i.aq ? i.aq+' aquec.' : '', i.ap ? i.ap+' aprox.' : ''].filter(Boolean).join(' + ');
@@ -1725,6 +1727,15 @@ function openCoach(id, cur){
   S.draft = {kind:'coach', id:newId(), docId:cur?.id || null, letra:cur?.letra || proximaLetra(), nome:cur?.nome || '', pasta:'', itens:treinoItens(cur?.itens)};
   go('coach');
 }
+// títulos "Preparação" e "Parte principal" entre os exercícios
+function comBlocos(wrap, itens, fn){
+  let atual = null;
+  itens.forEach((it, idx) => {
+    const b = it.bloco === 'prep' ? 'prep' : 'main';
+    if (b !== atual){ atual = b; wrap.append(el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:16px 0 2px', text: b === 'prep' ? 'Preparação' : 'Parte principal'})); }
+    wrap.append(fn(it, idx));
+  });
+}
 function coachBlock(d, it, idx){
   const pr = el('input',{placeholder:'Observação (opcional). Ex.: unilateral, quadril a 45°', value: it.prescr || '', style:'width:100%;margin-top:8px', oninput: e => { it.prescr = e.target.value; }});
   const sel = (k, lbl, max, zero) => el('div',{style:'flex:1'}, el('label',{text:lbl, style:'font-size:12px'}),
@@ -1737,6 +1748,7 @@ function coachBlock(d, it, idx){
     el('div',{class:'chips', style:'margin-top:6px'}, ...['30','45','60','90','120'].map(v => el('button',{class:'chip'+(it.desc === v+'s' ? ' on' : ''), text: v+'s', onclick:() => { it.desc = v+'s'; render(); }}))));
   const card = el('div',{class:'card pad ex-blk', style:'margin-top:10px'},
     el('div',{class:'row', style:'align-items:center'}, dragHandle(d, idx, () => card), el('b',{text: (idx+1)+'. '+(it.nome || exNome(it.ex)), style:'flex:1;min-width:0'}),
+    el('button',{class:'link', style:'color:var(--mut);font-size:12px;white-space:nowrap', text: it.bloco === 'prep' ? '→ principal' : '→ preparação', onclick:() => { it.bloco = it.bloco === 'prep' ? 'main' : 'prep'; saveDraft(); render(); }}),
       el('button',{class:'link', style:'margin-left:auto;font-size:13px', text:'trocar', onclick:() => { S.retY = window.scrollY; S.swapIdx = idx; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}),
       el('button',{class:'link', style:'margin-left:14px;color:var(--mut);font-size:13px', text:'remover', onclick:() => { d.itens.splice(idx,1); render(); }})),
     uniBtn, trab, prep, desc, pr);
@@ -1785,7 +1797,7 @@ function coachView(){
   }}))));
   wrap.append(el('div',{class:'chips', style:'margin-top:12px'}, el('button',{class:'chip', text:'📚 Carregar da biblioteca', onclick:() => { S.libMode = 'load'; go('biblio'); }})));
   if (!d.itens.length) wrap.append(el('div',{class:'mut', style:'padding:14px 0', text:'Adicione os exercícios. No caderno do aluno eles já aparecem escolhidos.'}));
-  d.itens.forEach((it, idx) => wrap.append(coachBlock(d, it, idx)));
+  comBlocos(wrap, d.itens, (it, idx) => coachBlock(d, it, idx));
   wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:12px', text:'＋ Adicionar exercício', onclick:() => { S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}));
   wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:10px', text:'Salvar na biblioteca', disabled: !d.itens.length, onclick: async () => {
     const data = {nome:(d.nome || '').trim() || 'Treino sem nome', pasta:(d.pasta || '').trim(), ts:Date.now(), itens:treinoItens(d.itens)};
@@ -2094,7 +2106,7 @@ function sessionView(){
     el('div',{class:'mut', style:'padding-bottom:12px;font-size:13px', text: feitas+' de '+tot+' séries feitas'})));
   if (S.isOwner) wrap.append(el('div',{class:'mut', style:'font-size:12px;margin-top:8px;line-height:1.45', text:'Toque no número da série para mudar o tipo: A aquecimento, P aproximação, D drop-set, F até a falha. Marque ✓ ao terminar cada série.'}));
   if (!d.itens.length) wrap.append(el('div',{class:'mut', style:'padding:14px 0', text:'Adicione os exercícios do treino.'}));
-  d.itens.forEach((it, idx) => wrap.append(exBlock(d, it, idx)));
+  comBlocos(wrap, d.itens, (it, idx) => exBlock(d, it, idx));
   if (S.isOwner) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:12px', text:'＋ Adicionar exercício', onclick:() => { S.retY = window.scrollY; go('logpick'); }}));
   wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Salvar treino', disabled: !filled(), onclick: async () => {
     const itens = d.itens.map(i => ({ex:i.ex, nome:exNome(i.ex), ...(i.uni ? {uni:true} : {}), sets:i.sets.filter(s => s.r || s.kg).map(s => ({ ...(s.t ? {t:s.t} : {}),
