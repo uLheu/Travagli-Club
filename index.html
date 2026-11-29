@@ -1691,8 +1691,24 @@ function openPlan(uid, grupo){
     const blocos = comLetra(S.fichaTreinos || []).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', itens:treinoItens(t.itens)}));
     S.plan = {uid, blocos, removed:[]};
   }
-  S.planBlock = null; S.coachFor = uid || null;
+  S.planBlock = null; S.planPick = false; S.coachFor = uid || null;
   go('plan');
+}
+// planilhas salvas na biblioteca, agrupadas (uma lista por planilha)
+function planosBiblioteca(){
+  const m = new Map();
+  for (const t of (S.biblio || [])) if (t.plano){ if (!m.has(t.plano)) m.set(t.plano, []); m.get(t.plano).push(t); }
+  return [...m.values()].map(g => g.sort((a,b) => (a.letra||'Z').localeCompare(b.letra||'Z')));
+}
+// copia os blocos de uma planilha da biblioteca para a planilha do aluno
+function addPlanoBiblioteca(g){
+  const P = S.plan; if (!P) return;
+  for (const t of g){
+    const letra = (t.letra && !P.blocos.some(b => b.letra === t.letra)) ? t.letra : proxLetraPlano(P.blocos);
+    P.blocos.push({docId:null, letra, nome:t.nome || '', itens:treinoItens(t.itens)});
+  }
+  P.blocos.sort((a,b) => (a.letra||'Z').localeCompare(b.letra||'Z'));
+  S.planPick = false; render();
 }
 async function duplicarPlano(g){
   const pid = newId(), ts = Date.now();
@@ -1729,6 +1745,14 @@ function planView(){
       el('button',{class:'link', text:'Escolher exercícios', onclick:() => editBloco(i)}),
       el('button',{class:'link', style:'margin-left:auto;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover o bloco '+b.letra+'?', 'Ele some da planilha quando você enviar.', () => { if (b.docId) P.removed.push(b.docId); P.blocos.splice(i,1); render(); }, 'Remover')})))));
   wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:6px', text:'＋ Novo bloco ('+proxLetraPlano(P.blocos)+')', onclick:() => { P.blocos.push({docId:null, letra:proxLetraPlano(P.blocos), nome:'', itens:[]}); render(); }}));
+  if (!P.lib){
+    if (S.planPick){
+      const planos = planosBiblioteca();
+      wrap.append(el('div',{class:'card pad', style:'margin:10px 0'}, el('div',{class:'nm', text:'Escolha uma planilha da biblioteca'}),
+        ...(planos.length ? planos.map(g => el('button',{class:'btn ghost', style:'width:100%;margin-top:8px', text:'📋 '+(g[0].planoNome || 'Planilha')+' · '+g.length+(g.length===1?' bloco':' blocos'), onclick:() => addPlanoBiblioteca(g)})) : [el('div',{class:'mut', style:'margin-top:8px', text:'Nenhuma planilha salva na biblioteca ainda.'})]),
+        el('button',{class:'link', style:'margin-top:10px', text:'Cancelar', onclick:() => { S.planPick = false; render(); }})));
+    } else wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:6px', text:'📚 Adicionar planilha da biblioteca', onclick:() => { S.planPick = true; render(); }}));
+  }
   wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text: P.lib ? 'Salvar planilha na biblioteca' : 'Enviar planilha para o aluno', disabled: !P.blocos.some(b => b.itens.length), onclick: () => P.lib ? sendPlano() : confirmSheet('Enviar a planilha para '+nick(P.uid)+'?', 'Ele vai ver todos os blocos no caderno dele.', () => sendPlano(), 'Enviar')}));
   return wrap;
 }
