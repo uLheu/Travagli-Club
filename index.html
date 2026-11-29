@@ -165,6 +165,7 @@
   .chart{width:100%;height:auto;display:block}
   .warn{color:var(--gold)}
   .emoji-hero{font-size:56px;line-height:1}
+.tc-timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;padding:6px 10px;border-radius:999px;background:var(--card2);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -690,6 +691,28 @@ function onboarding(){
   );
 }
 
+// ---------- próximo treino e cronômetro ----------
+function fmtCrono(ms){
+  const s = Math.max(0, Math.floor(ms/1000)), hh = Math.floor(s/3600), mm = Math.floor(s%3600/60), ss = s%60;
+  const p = n => String(n).padStart(2,'0');
+  return '⏱ ' + (hh ? hh+':'+p(mm) : p(mm)) + ':' + p(ss);
+}
+setInterval(() => { const t = document.getElementById('tcTimer'); if (t && S.draft && S.draft.inicio) t.textContent = fmtCrono(Date.now() - S.draft.inicio); }, 1000);
+// segue a ordem A, B, C…: depois do último treino feito vem o seguinte; sem histórico, começa no A
+function proximoTreino(){
+  const lista = (S.assignedList || []).filter(t => (t.itens || []).length);
+  if (!lista.length) return null;
+  const ult = (S.sessoes || []).find(s => s.treinoId || s.nome);
+  if (!ult) return lista[0];
+  const i = lista.findIndex(t => (ult.treinoId && t.id === ult.treinoId) || (!ult.treinoId && rotulo(t) === ult.nome));
+  return i < 0 ? lista[0] : lista[(i + 1) % lista.length];
+}
+function temDraftLog(){ const p = (S.draft && S.draftKind !== 'coach') ? S.draft : loadDraft(); return !!(p && (p.itens || []).length && p.inicio); }
+function inicioBtn(){
+  if (temDraftLog()) return el('button',{class:'btn', style:'margin-top:16px', text:'▶ Continuar treino em andamento', onclick:() => { S.draft = (S.draft && S.draftKind !== 'coach') ? S.draft : loadDraft(); S.draftKind = 'log'; go('logsess'); }});
+  const t = proximoTreino();
+  return t ? el('button',{class:'btn', style:'margin-top:16px', text:'▶ Iniciar treino '+rotulo(t), onclick:() => beginLog(t)}) : null;
+}
 // ---------- feed ----------
 function feedView(){
   const wrap = el('div');
@@ -709,7 +732,8 @@ function feedView(){
       el('div',{}, el('div',{class:'big', text:st}), el('div',{class:'mut', text: st===1 ? 'dia seguido' : 'dias seguidos'})),
       el('div',{style:'margin-left:auto;text-align:right'}, el('div',{class:'big', style:'font-size:30px;color:var(--acc2)', text:dset.size}), el('div',{class:'mut', text:'dias no total'}))),
     dots,
-    el('button',{class:'btn', style:'margin-top:16px', text: mine ? 'Postar outro treino' : 'Registrar treino de hoje', onclick:openCheckin})));
+    inicioBtn(),
+    el('button',{class: proximoTreino() || temDraftLog() ? 'btn ghost' : 'btn', style:'margin-top:'+(proximoTreino() || temDraftLog() ? '10px' : '16px'), text: mine ? 'Postar outro treino' : 'Registrar treino de hoje', onclick:openCheckin})));
   for (const g of myInvites()) wrap.append(inviteCard(g));
   // active challenge snapshot
   const act = activeChallenges().filter(c => inCh(c, S.me));
@@ -1925,7 +1949,7 @@ function sessAsTreino(s){
 function startLogFromAssigned(tr){
   const at = tr || S.assigned; if (!at) return;
   S.draftKind = 'log';
-  S.draft = {id:newId(), date:today(), nome:rotulo(at), itens: treinoItens(at.itens).map(i => {
+  S.draft = {id:newId(), date:today(), inicio:Date.now(), treinoId: at.id || null, nome:rotulo(at), itens: treinoItens(at.itens).map(i => {
     const last = lastOf(i.ex);
     const alvo = i.rmin ? (i.rmin === i.rmax || !i.rmax ? String(i.rmin) : i.rmin+'–'+i.rmax) : '';
     let work = last ? last.sets.map(x => ({r:x.r ?? '', kg:x.kg ?? ''})) : [{r:'',kg:''}];
@@ -2193,7 +2217,7 @@ function logbookView(){
   const pend = (S.draft && S.draftKind !== 'coach') ? S.draft : loadDraft();
   if (pend && (pend.itens || []).length) wrap.append(el('button',{class:'btn', style:'margin:14px 0 0', text:'▶ Continuar treino em andamento', onclick:() => { S.draft = pend; S.draftKind = 'log'; go('logsess'); }}));
   if (S.isOwner){
-    wrap.append(el('button',{class:'btn ghost', style:'margin:14px 0', text:'＋ Registrar treino', onclick:() => { S.draftKind = 'log'; S.draft = {id:newId(), date:today(), itens:[]}; saveDraft(); go('logsess'); { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); } }}));
+    wrap.append(el('button',{class:'btn ghost', style:'margin:14px 0', text:'＋ Registrar treino', onclick:() => { S.draftKind = 'log'; S.draft = {id:newId(), date:today(), inicio:Date.now(), itens:[]}; saveDraft(); go('logsess'); { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); } }}));
   } else if ((S.assignedList || []).length){
     for (const t of S.assignedList) wrap.append(el('div',{class:'card pad', style:'margin:14px 0 10px;cursor:pointer', onclick:() => beginLog(t)},
       el('div',{class:'nm', text:'📋 '+rotulo(t)}),
@@ -2354,7 +2378,8 @@ function sessionView(){
   const filled = () => d.itens.some(i => i.sets.some(s => s.r || s.kg));
   wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
     el('button',{class:'link', text:'← Sair', onclick:() => go('logbook')}),
-    el('h2',{text: d.nome || 'Novo treino', style:'margin:0'})));
+    el('h2',{text: d.nome || 'Novo treino', style:'margin:0;flex:1;min-width:0'}),
+    d.inicio ? el('div',{id:'tcTimer', class:'tc-timer', text: fmtCrono(Date.now() - d.inicio)}) : null));
   const tot = d.itens.reduce((a, i) => a + i.sets.length, 0), feitas = d.itens.reduce((a, i) => a + i.sets.filter(s => s.done).length, 0);
   wrap.append(el('div',{class:'row', style:'gap:10px;align-items:end'},
     el('div',{style:'flex:1'}, el('label',{text:'Data do treino'}), el('input',{type:'date', value:d.date, onchange: e => { d.date = e.target.value || today(); saveDraft(); }})),
@@ -2368,7 +2393,7 @@ function sessionView(){
       r: s.r === '' || s.r == null ? null : Number(s.r),
       kg: s.kg === '' || s.kg == null ? null : Number(String(s.kg).replace(',', '.'))}))})).filter(i => i.sets.length);
     if (!itens.length){ toast('Preencha pelo menos uma série'); return; }
-    const data = {date:d.date, ts:Date.now(), itens, nome: d.nome || null};
+    const data = {date:d.date, ts:Date.now(), itens, nome: d.nome || null, ...(d.treinoId ? {treinoId:d.treinoId} : {}), ...(d.inicio ? {duracaoMin: Math.max(1, Math.round((Date.now() - d.inicio)/60000))} : {})};
     const saved = await w(() => S.db.doc('sessoes/'+S.me+'/'+d.id).set(data), 'Treino salvo ✓');
     if (saved){ S.draft = null; clearDraft(); go('logbook'); }
   }}));
