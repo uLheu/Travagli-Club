@@ -1633,28 +1633,41 @@ go = function(tab, extra){ if (tab === 'user' && S.tab !== 'user') S.prevTab = S
 
 
 // ---------- treinos montados pelo coach e biblioteca ----------
-// importa treinos colados: a letra numa linha e os exercícios embaixo; nomes do catálogo são reconhecidos
-async function importarTreinos(uid, texto){
-  const grupos = {}; let letra = null;
+// texto colado: uma linha com a letra (ou "A - Pernas 1") e, abaixo, um exercício por linha
+function parseBlocos(texto){
+  const blocos = []; let cur = null;
   for (const l of texto.split('\n').map(s => s.trim()).filter(Boolean)){
-    if (/^[A-Z]$/.test(l)){ letra = l; grupos[l] = grupos[l] || []; continue; }
-    if (letra) grupos[letra].push(l);
+    const m = l.match(/^([A-Z])(?:\s*[-–:]\s*(.+))?$/);
+    if (m){ cur = {letra:m[1], titulo: m[2] ? m[1]+' - '+m[2].trim() : m[1], nomes:[]}; blocos.push(cur); continue; }
+    if (cur) cur.nomes.push(l);
   }
-  const letras = Object.keys(grupos).filter(k => grupos[k].length);
-  if (!letras.length) return toast('Nenhum treino encontrado. Escreva a letra (A, B…) em uma linha antes dos exercícios');
-  const slug = s => 'txt-' + s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+  return blocos.filter(x => x.nomes.length);
+}
+// nomes do catálogo são reconhecidos; os outros viram exercício próprio do treino
+function buildItens(nomes){
+  const slug = s => 'txt-' + s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+  return nomes.map(nome => {
+    const cat = exAll().find(x => x[1].toLowerCase() === nome.toLowerCase());
+    const ex = cat ? cat[0] : slug(nome);
+    return {ex, nome: cat ? cat[1] : nome, prescr:'', ...sugestaoSeries(ex), uni:false};
+  });
+}
+async function importarTreinos(uid, texto){
+  const blocos = parseBlocos(texto);
+  if (!blocos.length) return toast('Nenhum treino encontrado. Escreva a letra (A, B…) em uma linha antes dos exercícios');
   let ts = Date.now();
   await w(async () => {
-    for (const k of letras){
-      const itens = grupos[k].map(nome => {
-        const cat = exAll().find(x => x[1].toLowerCase() === nome.toLowerCase());
-        const ex = cat ? cat[0] : slug(nome);
-        return {ex, nome: cat ? cat[1] : nome, prescr:'', ...sugestaoSeries(ex), uni:false};
-      });
-      await S.db.doc('treinos/'+uid+'/'+newId()).set({letra:k, nome:'', ts:ts++, itens});
-    }
+    for (const b of blocos) await S.db.doc('treinos/'+uid+'/'+newId()).set({letra:b.letra, nome:'', ts:ts++, itens:buildItens(b.nomes)});
   }, 'Treinos importados ✓');
   render();
+}
+async function importarBiblioteca(texto){
+  const blocos = parseBlocos(texto);
+  if (!blocos.length) return toast('Nenhum treino encontrado. Escreva a letra (A, B…) em uma linha antes dos exercícios');
+  let ts = Date.now();
+  await w(async () => {
+    for (const b of blocos) await S.db.doc('biblioteca/'+newId()).set({nome:b.titulo, pasta:'', ts:ts++, itens:buildItens(b.nomes)});
+  }, 'Importado para a biblioteca ✓');
 }
 // descanso antigo (texto livre, minutos ou vazio) vira a opção mais próxima: 30, 45, 60, 90 ou 120 segundos
 function normDesc(v){
@@ -1822,6 +1835,13 @@ function biblioView(){
     el('h2',{text: loadMode ? 'Escolher da biblioteca' : 'Biblioteca de treinos', style:'margin:0'})));
   if (!S.biblio){ wrap.append(el('div',{class:'mut', text:'Carregando…'})); return wrap; }
   if (!loadMode) wrap.append(el('button',{class:'btn ghost sm', style:'margin:12px 0', text:'＋ Novo treino (sem aluno)', onclick:() => { S.libSel = new Set(); openCoach(null, null); }}));
+  if (!loadMode){
+    const imp2 = el('textarea',{rows:5, placeholder:'A - Pernas 1\nAgachamento Hack\nMesa Flexora\n\nB - Superior 1\nSupino Inclinado Halteres\n…', style:'width:100%;box-sizing:border-box'});
+    wrap.append(el('div',{class:'card pad', style:'margin:12px 0'}, el('div',{class:'nm', text:'Importar treinos para a biblioteca'}),
+      el('div',{class:'mut', style:'font-size:12px;margin:6px 0', text:'Uma linha com a letra (ou letra e nome, tipo "A - Pernas 1") e, abaixo, um exercício por linha'}),
+      imp2, el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'Importar', onclick:() => importarBiblioteca(imp2.value)})));
+  }
+
   const lib = S.biblio;
   if (!lib.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big',text:'📚'}), 'Nenhum treino salvo ainda. Monte um treino e toque em "Salvar na biblioteca".')); return wrap; }
   const sel = S.libSel || (S.libSel = new Set());
