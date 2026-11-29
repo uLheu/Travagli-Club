@@ -1782,6 +1782,9 @@ function openCoach(id, cur){
 }
 // títulos "Preparação" e "Parte principal" entre os exercícios
 function comBlocos(wrap, itens, fn){
+  // Preparação sempre vem antes da parte principal, na ordem em que foram adicionados
+  const ord = [...itens.filter(it => it.bloco === 'prep'), ...itens.filter(it => it.bloco !== 'prep')];
+  itens.splice(0, itens.length, ...ord);
   let atual = null;
   itens.forEach((it, idx) => {
     const b = it.bloco === 'prep' ? 'prep' : 'main';
