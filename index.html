@@ -1641,7 +1641,7 @@ function normDesc(v){
   const secs = /min/i.test(s) ? n * 60 : n;
   return [30, 45, 60, 90, 120].reduce((a, b) => Math.abs(b - secs) < Math.abs(a - secs) ? b : a) + 's';
 }
-function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: semPrep(i.ex) ? 0 : (+i.ap || 0), desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmin || 0), rmax:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmax || 0), uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo || ISO_TEMPO.has(i.ex)})); }
+function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: (semPrep(i.ex) || !i.apManual) ? 0 : (+i.ap || 0), apManual: !semPrep(i.ex) && !!i.apManual && (+i.ap || 0) > 0, desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmin || 0), rmax:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmax || 0), uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo || ISO_TEMPO.has(i.ex)})); }
 const roundLoad = x => x >= 20 ? Math.round(x/2.5)*2.5 : Math.max(1, Math.round(x));
 const isWarm = t => t === 'A' || t === 'P';
 const prepTxt = i => [i.aq ? i.aq+' aquec.' : '', i.ap ? i.ap+' aprox.' : ''].filter(Boolean).join(' + ');
@@ -1689,7 +1689,7 @@ const sugestaoSeries = ex => { const b = sugestaoBase(ex); return semPrep(ex) ? 
 const ISO_TEMPO = new Set(['prancha','prancha-lateral','hollow-hold','abdominal-canoa']);
 const ISO_SEG = {'abdominal-canoa': 15}; // padrão 30 s; canoa é 15 s
 const isoSeg = ex => ISO_SEG[ex] || 30;
-const sugestaoBase = ex => ISO_TEMPO.has(ex) ? {aq:0, ap:0, sr:3, rmin:isoSeg(ex), rmax:isoSeg(ex), desc:'60s', tempo:true} : exGrupo(ex) === 'Abdômen' ? {aq:0, ap:0, sr:3, rmin:15, rmax:20, desc:'90s'} : MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
+const sugestaoBase = ex => ISO_TEMPO.has(ex) ? {aq:0, ap:0, sr:3, rmin:isoSeg(ex), rmax:isoSeg(ex), desc:'60s', tempo:true} : exGrupo(ex) === 'Abdômen' ? {aq:0, ap:0, sr:3, rmin:15, rmax:20, desc:'90s'} : MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:0, sr:2, rmin:6, rmax:10, desc:'90s'};
 function applySplit(d, nome){
   d.nome = nome;
   d.itens = SPLITS[nome].map(ex => ({ex, nome:exNome(ex), prescr:'', ...sugestaoSeries(ex), uni:false}));
@@ -1836,7 +1836,11 @@ function coachBlock(d, it, idx){
     el('select',{style:'width:100%', onchange: e => { it.rmin = +e.target.value; it.rmax = +e.target.value; }}, ...tempoOpts.map(n => el('option',{value:n, text:n+' s', selected: (+it.rmin || 0) === n}))));
   const trab = el('div',{class:'row', style:'gap:10px;margin-top:8px'}, sel('sr','Séries',4,'—'), it.tempo ? tempoSel : sel('rmin','Reps de',20,'—'), it.tempo ? null : sel('rmax','até',20,'—'));
   const tempoBtn = el('button',{class:'chip'+(it.tempo ? ' on' : ''), style:'margin-top:8px;margin-left:8px', text:'Por tempo', onclick:() => { it.tempo = !it.tempo; const v = it.tempo ? 30 : 12; it.rmin = v; it.rmax = v; render(); }});
-  const prep = el('div',{class:'row', style:'gap:10px;margin-top:8px'}, num('aq','Aquecimento'), num('ap','Aproximação (feeder)'));
+  // feeder (aproximação) só aparece quando o Léo escolhe colocar
+  const apSel = el('div',{style:'flex:1'}, el('label',{text:'Feeder', style:'font-size:12px'}),
+    el('select',{style:'width:100%', onchange: e => { it.ap = +e.target.value; it.apManual = it.ap > 0; if (!it.apManual) render(); }}, ...[0,1,2,3].map(n => el('option',{value:n, text: n ? String(n) : 'Tirar', selected: (+it.ap || 0) === n}))));
+  const apBtn = el('button',{class:'chip', style:'align-self:flex-end;margin-bottom:4px', text:'＋ Feeder', onclick:() => { it.ap = 1; it.apManual = true; render(); }});
+  const prep = el('div',{class:'row', style:'gap:10px;margin-top:8px;align-items:flex-end'}, num('aq','Aquecimento'), it.apManual ? apSel : apBtn);
   const desc = el('div',{style:'margin-top:10px'}, el('label',{text:'Descanso', style:'font-size:12px'}),
     el('div',{class:'chips', style:'margin-top:6px'}, ...['30','45','60','90','120'].map(v => el('button',{class:'chip'+(it.desc === v+'s' ? ' on' : ''), text: v+'s', onclick:() => { it.desc = v+'s'; render(); }}))));
   const card = el('div',{class:'card pad ex-blk', style:'margin-top:10px'},
@@ -1881,7 +1885,7 @@ const PREP_PRESET = {
 function tipoPreset(nome){
   const n = String(nome || '').toLowerCase();
   if (/super|upper|peito|costas|push|pull|ombro/.test(n)) return 'sup';
-  if (/infer|perna|lower|gl[uú]teo|quadr/.test(n)) return 'inf';
+  if (/infer|perna|lower|leg|gl[uú]te|quadr/.test(n)) return 'inf';
   return null;
 }
 function aplicarPreset(d){
