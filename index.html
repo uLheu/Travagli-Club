@@ -2339,6 +2339,103 @@ function biPar(d, idx){
   const x = (d && d.itens) || [];
   return !!((x[idx] && x[idx].bi) || (idx > 0 && x[idx-1] && x[idx-1].bi));
 }
+// ===== Como fazer: boneco 3D com Three.js (carregado só ao abrir) =====
+const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js';
+const MOB_TXT = {
+  'mob-tornozelo-parede': 'Mão apoiada na parede e pé da frente à frente. Leve o joelho para frente, sobre os dedos, sem tirar o calcanhar do chão. 12 de cada lado.',
+  'mob-tornozelo-rotacao': 'Em pé, apoie-se e gire o tornozelo devagar em círculos, com a perna parada. 12 de cada lado.',
+  'mob-quadril-90-90': 'Sentado, uma perna à frente e outra atrás, ambos os joelhos a 90°. Gire o tronco para o lado da perna da frente. Segure 30 s de cada lado.',
+  'mob-quadril-circulos': 'Em pé, apoie-se e faça círculos amplos com o joelho, sem mexer o tronco. 12 de cada lado.',
+  'mob-flexor-quadril': 'Posição de avanço com o joelho de trás no chão. Empurre o quadril levemente para frente até sentir alongar a frente da coxa de trás. Segure 30 s de cada lado.',
+  'mob-gluteo-figura4': 'Deitado, cruze um tornozelo sobre o joelho oposto e puxe a coxa de trás em direção ao peito. Segure 30 s de cada lado.',
+  'mob-isquiotibial': 'Deitado, uma perna estendida e a outra apoiada na parede ou puxada com uma toalha. Leve a perna até sentir alongar atrás da coxa. Segure 30 s de cada lado.',
+  'mob-adutores': 'Sentado, sola dos pés juntas e joelhos para os lados. Mantenha as costas retas e deixe os joelhos caírem devagar. Segure 30 s.',
+  'mob-torax-rotacao': 'Deitado de lado, joelhos dobrados. Gire o braço de cima para trás, abrindo o peito. 12 de cada lado.',
+  'mob-torax-rolo': 'Com um rolo sob as costas, na altura do meio delas, apoie a cabeça e abra os braços devagar. 12 repetições.',
+  'gato-vaca': 'De quatro apoios, alterne arquear e afundar as costas, acompanhando a respiração. 12 repetições.',
+  'mckenzie-cobra': 'Deitado de bruços, apoie as mãos ao lado do peito e empurre o tronco para cima, mantendo o quadril no chão. Segure 30 s.',
+  'superman': 'Deitado de bruços, braços à frente e pernas esticadas. Levante braços e pernas juntos e segure. Segure 30 s.',
+  'bird-dog': 'De quatro apoios, estenda um braço à frente e a perna oposta para trás, sem mexer o quadril nem as costas. Segure 30 s de cada lado.',
+  'dead-bug': 'Deitado de costas, braços para o alto e joelhos a 90°. Estenda um braço e a perna oposta devagar, sem arquear a lombar. 12 de cada lado.',
+  'peitoral-porta': 'Braço apoiado no batente da porta a 90°. Gire o corpo para o lado oposto até sentir alongar o peito. Segure 30 s de cada lado.',
+  'ombro-circulos': 'Braços estendidos para os lados. Faça círculos pequenos e depois maiores, devagar. 12 repetições.',
+  'ombro-rotacao-externa-elastico': 'Cotovelo colado ao corpo a 90°. Puxe o elástico para fora sem mover o cotovelo. 12 de cada lado.',
+  'ombro-pendulo': 'Apoie uma mão numa mesa, incline o tronco e deixe o braço balançar livremente em pequenos círculos. 12 de cada lado.',
+  'ombro-passagem-bastao': 'Segure o bastão com as mãos afastadas e passe por cima da cabeça até atrás, voltando devagar. 12 repetições.',
+  'wall-slide': 'Costas e braços apoiados na parede. Deslize os braços de cima para baixo, mantendo cotovelos e costas em contato com a parede. 12 repetições.',
+  'cao-olhando-baixo': 'De quatro apoios, levante o quadril formando um V invertido e alongue as costas das coxas e as panturrilhas. Segure 30 s.',
+  'postura-crianca': 'Sentado sobre os calcanhares, braços estendidos à frente e testa no chão. Segure 30 s.',
+  'mob-agachamento': 'Agache o mais fundo que conseguir, com os calcanhares no chão e o peito erguido. 12 repetições.',
+  'mob-punho': 'Antebraço apoiado, mão para fora da borda. Flexione e estenda o punho devagar. 12 de cada lado.'
+};
+// posições-chave (rotação em radianos) para os exercícios que têm animação
+const MOB_POSE = {
+  'mob-tornozelo-parede': {a:{hipR:0, kneeR:0}, b:{hipR:-0.35, kneeR:0.15}},
+  'wall-slide': {a:{shR:-1.57, elR:-1.57, shL:-1.57, elL:-1.57}, b:{shR:-3.0, elR:0, shL:-3.0, elL:0}}
+};
+let bonecoMod = null;
+function bonecoFigura(T, mat){
+  const seg = (len, r) => { const m = new T.Mesh(new T.CapsuleGeometry(r, len, 4, 10), mat); m.position.y = -len/2; return m; };
+  const J = {};
+  const root = new T.Group();
+  const pelvis = new T.Group(); pelvis.position.y = 1.0; root.add(pelvis);
+  const spine = new T.Group(); pelvis.add(spine);
+  const torso = seg(0.45, 0.17); torso.position.y = 0.25; spine.add(torso);
+  const cab = new T.Mesh(new T.SphereGeometry(0.13, 16, 12), mat); cab.position.y = 0.8; spine.add(cab);
+  J.spine = spine;
+  for (const [lado, x] of [['R', -0.22], ['L', 0.22]]){
+    const sh = new T.Group(); sh.position.set(x, 0.52, 0); spine.add(sh); J['sh'+lado] = sh;
+    sh.add(seg(0.27, 0.06));
+    const el_ = new T.Group(); el_.position.y = -0.3; sh.add(el_); J['el'+lado] = el_;
+    el_.add(seg(0.26, 0.055));
+    const hip = new T.Group(); hip.position.set(x/2, 0, 0); pelvis.add(hip); J['hip'+lado] = hip;
+    hip.add(seg(0.38, 0.08));
+    const kn = new T.Group(); kn.position.y = -0.42; hip.add(kn); J['knee'+lado] = kn;
+    kn.add(seg(0.38, 0.065));
+    const pe = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.22), mat); pe.position.set(0, -0.44, 0.08); kn.add(pe);
+  }
+  return {root, J};
+}
+async function bonecoCarregar(){ if (!bonecoMod) bonecoMod = await import(THREE_URL); return bonecoMod; }
+function bonecoAbrir(exId){
+  let raf = 0, ren = null, fechado = false;
+  const fechar = () => { fechado = true; cancelAnimationFrame(raf); if (ren){ ren.dispose(); ren = null; } ov.remove(); };
+  const cv = el('div',{style:'width:100%;height:300px;background:#f4f6fb;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center'},
+    el('span',{class:'mut', style:'font-size:13px', text:'Carregando o boneco…'}));
+  const txt = el('div',{style:'margin-top:12px;font-size:15px;line-height:1.45', text: MOB_TXT[exId] || 'Siga a orientação do seu personal.'});
+  const box = el('div',{class:'card pad', style:'max-width:440px;width:100%;max-height:92vh;overflow:auto'},
+    el('div',{class:'row', style:'align-items:center'}, el('b',{text: exNome(exId), style:'flex:1;min-width:0'}),
+      el('button',{class:'link', style:'font-size:14px', text:'Fechar', onclick: fechar})),
+    cv, txt);
+  const ov = el('div',{style:'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px', onclick: e => { if (e.target === ov) fechar(); }}, box);
+  document.body.append(ov);
+  bonecoCarregar().then(T => {
+    if (fechado) return;
+    cv.replaceChildren();
+    const w = cv.clientWidth || 400, hgt = 300;
+    const scene = new T.Scene();
+    const cam = new T.PerspectiveCamera(32, w/hgt, 0.1, 50); cam.position.set(0, 1.05, 4.3); cam.lookAt(0, 0.95, 0);
+    ren = new T.WebGLRenderer({antialias:true, alpha:true});
+    ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); ren.setSize(w, hgt);
+    cv.append(ren.domElement);
+    scene.add(new T.HemisphereLight(0xffffff, 0x445566, 1.5));
+    const dl = new T.DirectionalLight(0xffffff, 1.1); dl.position.set(2, 4, 3); scene.add(dl);
+    const mat = new T.MeshStandardMaterial({color: 0x2a6fdb, roughness: 0.6});
+    const fig = bonecoFigura(T, mat); scene.add(fig.root);
+    const pose = MOB_POSE[exId];
+    const t0 = performance.now();
+    const loop = now => {
+      raf = requestAnimationFrame(loop);
+      if (pose){
+        const k = (1 - Math.cos(2*Math.PI*((now - t0) % 3200)/3200))/2;
+        for (const key in pose.a){ fig.J[key].rotation.x = pose.a[key] + (pose.b[key] - pose.a[key])*k; }
+      }
+      ren.render(scene, cam);
+    };
+    raf = requestAnimationFrame(loop);
+  }).catch(() => { if (!fechado) cv.replaceChildren(el('span',{class:'mut', style:'font-size:13px;padding:12px;text-align:center', text:'Não consegui carregar o boneco agora. Confira sua conexão e tente de novo.'})); });
+}
+
 function exBlock(d, it, idx){
   const last = lastOf(it.ex);
   let n = 0;
@@ -2353,7 +2450,7 @@ function exBlock(d, it, idx){
       (S.isOwner ? el('button',{class:'link', style:'color:var(--mut)', text:'✕', 'aria-label':'Apagar série', onclick:() => { it.sets.splice(si, 1); if (!it.sets.some(x => !isWarm(x.t))) it.sets.push({r:'', kg:''}); saveDraft(); render(); }}) : null));
   });
   return el('div',{class:'card pad', style:'margin-top:10px'},
-    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}),
+    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}), (MOB_IDS.has(it.ex) ? el('button',{class:'link', style:'font-size:13px;white-space:nowrap;margin-left:8px', text:'Ver como fazer', onclick:() => bonecoAbrir(it.ex)}) : null),
       el('button',{class:'link', style:'font-size:22px;line-height:1;padding:0 6px;color:var(--tx)', text:'…', 'aria-label':'Opções do exercício', onclick:() => exMenu(d, idx)})),
     (it.prescr || it.aq || it.ap || it.desc) ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Prescrito: '+prescrTxt(it)}) : null,
     el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets) : 'Primeira vez com este exercício'}),
