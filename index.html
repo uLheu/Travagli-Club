@@ -1617,7 +1617,7 @@ function normDesc(v){
   const secs = /min/i.test(s) ? n * 60 : n;
   return [30, 45, 60, 90, 120].reduce((a, b) => Math.abs(b - secs) < Math.abs(a - secs) ? b : a) + 's';
 }
-function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: semPrep(i.ex) ? 0 : (+i.ap || 0), desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:(ISO_TEMPO.has(i.ex) && !i.tempo) ? 30 : (+i.rmin || 0), rmax:(ISO_TEMPO.has(i.ex) && !i.tempo) ? 30 : (+i.rmax || 0), uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo || ISO_TEMPO.has(i.ex)})); }
+function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:i.nome || exNome(i.ex), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: semPrep(i.ex) ? 0 : (+i.ap || 0), desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmin || 0), rmax:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmax || 0), uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo || ISO_TEMPO.has(i.ex)})); }
 const roundLoad = x => x >= 20 ? Math.round(x/2.5)*2.5 : Math.max(1, Math.round(x));
 const isWarm = t => t === 'A' || t === 'P';
 const prepTxt = i => [i.aq ? i.aq+' aquec.' : '', i.ap ? i.ap+' aprox.' : ''].filter(Boolean).join(' + ');
@@ -1662,8 +1662,10 @@ const MOB_TEMPO = new Set(['mckenzie-cobra','superman','postura-crianca','cao-ol
 const semPrep = ex => MOB_IDS.has(ex) || exGrupo(ex) === 'Abdômen';
 const sugestaoSeries = ex => { const b = sugestaoBase(ex); return semPrep(ex) ? {...b, aq:0, ap:0} : b; };
 // isométricos (segurar a posição): sempre por tempo, 30 s
-const ISO_TEMPO = new Set(['prancha','prancha-lateral','hollow-hold']);
-const sugestaoBase = ex => ISO_TEMPO.has(ex) ? {aq:0, ap:0, sr:3, rmin:30, rmax:30, desc:'60s', tempo:true} : MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
+const ISO_TEMPO = new Set(['prancha','prancha-lateral','hollow-hold','abdominal-canoa']);
+const ISO_SEG = {'abdominal-canoa': 15}; // padrão 30 s; canoa é 15 s
+const isoSeg = ex => ISO_SEG[ex] || 30;
+const sugestaoBase = ex => ISO_TEMPO.has(ex) ? {aq:0, ap:0, sr:3, rmin:isoSeg(ex), rmax:isoSeg(ex), desc:'60s', tempo:true} : MOB_IDS.has(ex) ? {aq:0, ap:0, sr:1, rmin: MOB_TEMPO.has(ex) ? 30 : 10, rmax: MOB_TEMPO.has(ex) ? 30 : 10, desc:'90s', tempo: MOB_TEMPO.has(ex)} : UNI_ARTIC.has(ex) ? {aq:0, ap:0, sr:3, rmin:8, rmax:12, desc:'90s'} : {aq:1, ap:1, sr:2, rmin:6, rmax:10, desc:'90s'};
 function applySplit(d, nome){
   d.nome = nome;
   d.itens = SPLITS[nome].map(ex => ({ex, nome:exNome(ex), prescr:'', ...sugestaoSeries(ex), uni:false}));
@@ -2096,6 +2098,7 @@ const EX_SEED = [
 ['abdominal-remador','Abdominal remador','Abdômen'],
 ['abdominal-canivete','Abdominal canivete','Abdômen'],
 ['abdominal-vela','Abdominal vela','Abdômen'],
+['abdominal-canoa','Abdominal canoa','Abdômen'],
 ['abdominal-roda','Roda abdominal','Abdômen'],
 ['prancha-lateral','Prancha lateral','Abdômen'],
 ['elevacao-joelhos','Elevação de joelhos (suspenso)','Abdômen'],
