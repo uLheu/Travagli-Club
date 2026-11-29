@@ -42,6 +42,11 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 - Ficam como **multiarticulares**. O quadril faz o movimento principal, mas o joelho também se move e recebe carga. O estudo de biomecânica do hip thrust (PubMed 33780488) encontrou demanda relevante no joelho, além do quadril.
 - Critério usado: se uma articulação que não é a principal também se move ou recebe carga de forma relevante, o exercício é multiarticular.
 
+## Variações acrescentadas (rosca, tríceps, peito, costas, abdômen)
+
+- **Uniarticulares (cotovelo, ombro ou coluna):** rosca concentrada, inversa, banco inclinado, Scott (halter e barra EZ), spider, Zottman, rosca 21; tríceps francês na polia, testa com halter, testa na polia, testa no banco inclinado, testa com barra EZ, corda unilateral, na polia supinada; crucifixos (inclinado, declinado, cabo alto e baixo); cross-over alto e baixo; pullover (polia e halter), porque o cotovelo quase não se move; abdominal supra, na polia, na máquina, declinado, oblíquo no cabo (flexão da coluna).
+- **Multiarticulares:** supino (máquina, Smith, neutro, declinado Smith); flexão inclinada e declinada; mergulho nas paralelas; puxadas (supinada, neutra, aberta); remada alta, T e unilateral na polia; barras fixas (supinada, neutra, assistida); hiperextensão; abdominal bicicleta, remador, canivete, vela e roda (quadril e coluna se movem); prancha lateral; elevação de joelhos no suspenso (quadril) fica como uniarticular.
+
 ## Como conferir um exercício novo
 
 1. Identificar as articulações que se movem de forma relevante (ombro, cotovelo, punho, escápula, quadril, joelho, tornozelo, coluna).
