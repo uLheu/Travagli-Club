@@ -2341,7 +2341,8 @@ boot().catch(e => { console.error(e); $('#main').replaceChildren(el('div',{class
   document.body.append(ind);
   let y0 = null, dist = 0;
   const recarregar = () => { savePlanState(); location.replace(location.pathname + '?v=' + Date.now()); };
-  const pedirAtualizar = () => { if ((S.draft && S.draftKind === 'coach') || S.plan) confirmSheet('Atualizar a tela?', 'O treino que você está montando ainda não foi enviado e pode ser perdido.', recarregar, 'Atualizar'); else recarregar(); };
+  // o que está em andamento é salvo no aparelho antes de recarregar, então atualiza direto
+  const pedirAtualizar = () => recarregar();
   document.addEventListener('touchstart', e => { const topo = (document.scrollingElement || document.documentElement).scrollTop <= 2 && window.scrollY <= 2;
     y0 = (topo && e.touches.length === 1) ? e.touches[0].clientY : null; dist = 0; }, {passive:true});
   document.addEventListener('touchmove', e => {
