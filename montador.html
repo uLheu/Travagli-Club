@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Montador de treinos · RV Club</title>
+<meta name="theme-color" content="#0b0a09">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0a09;--card:#151310;--card2:#1d1a16;--line:#2c2720;--tx:#f5efe6;--mut:#9a8f80;--acc:#d4b37f;--acc2:#ecd3a3;--danger:#ff6b6b;--ink:#1a1408}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif;font-size:15px}
+button{font-family:inherit;font-size:inherit;color:inherit;cursor:pointer}
+button:disabled{opacity:.35}
+input,textarea,select{font-family:inherit;font-size:16px;color:var(--tx);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+input:focus,select:focus{outline:2px solid var(--acc);border-color:transparent}
+label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px;font-weight:600}
+header{position:sticky;top:0;z-index:6;background:var(--bg);padding:14px 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.logo{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:24px;letter-spacing:4px}
+.logo span{color:var(--acc)}
+main{padding:14px 14px 80px;max-width:620px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-bottom:14px}
+.pad{padding:14px}.row{display:flex;align-items:center;gap:10px}.nm{font-weight:700}.mut{color:var(--mut);font-size:13px}
+.badge{display:inline-flex;align-items:center;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}
+.badge.acc{background:rgba(212,179,127,.12);border-color:rgba(212,179,127,.35);color:var(--acc)}
+.btn{background:linear-gradient(135deg,#e6c995,#c4a06a);color:var(--ink);border:0;border-radius:14px;padding:14px 16px;font-weight:700;width:100%;font-size:16px}
+.btn.ghost{background:var(--card2);color:var(--tx);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--danger);border:1px solid rgba(255,90,95,.4)}
+.btn.sm{width:auto;padding:9px 14px;font-size:14px;border-radius:12px}
+h2{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:24px;margin:6px 0 12px}
+.sec{margin:20px 2px 10px}.sec h4{margin:0;font-family:'Cormorant Garamond',serif;font-weight:700;font-size:19px;letter-spacing:1.2px;text-transform:uppercase;color:var(--acc)}
+.empty{text-align:center;color:var(--mut);padding:40px 20px}.empty .big{font-size:44px;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-weight:600;font-size:14px}
+.chip.on{background:var(--acc);color:var(--ink);border-color:var(--acc)}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}.seg .chip{white-space:nowrap}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:620px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:8px 16px calc(20px + env(safe-area-inset-bottom))}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 12px}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.sheet-h h2{margin:0}
+.x{background:var(--card2);border:0;border-radius:50%;width:34px;height:34px;font-size:18px;flex:none}
+.pick{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.link{background:none;border:0;color:var(--acc);font-weight:600;padding:0}
+.loading{padding:60px 20px;text-align:center;color:var(--mut)}
+.note{background:rgba(255,210,74,.1);border:1px solid rgba(255,210,74,.35);color:#ffe08a;border-radius:14px;padding:12px;font-size:13px;line-height:1.45;margin-bottom:14px}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:var(--tx);color:var(--ink);padding:11px 18px;border-radius:999px;font-weight:600;z-index:40;font-size:14px;max-width:90vw;text-align:center}
+</style>
+</head>
+<body>
+<header><div class="logo">RV <span>CLUB</span></div><div class="mut" style="margin-left:auto">Montador de treinos</div></header>
+<main id="main"><div class="loading">Carregando…</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+/* ===== Adaptador Supabase: imita a API que o app usava (claude.use) ===== */
+const SUPABASE_URL = 'https://psyabagzgkskdwldcmto.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_ibCLqMeZ-CxQnxRz1eb9NQ_Lye9ON9Q';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
+const sessionReady = sb.auth.getSession().then(r => r.data.session);
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const subs = new Set();
+let rtStarted = false;
+
+function startRealtime(){
+  if (rtStarted) return; rtStarted = true;
+  sb.channel('docs-rt').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, payload => {
+    const p = (payload.new && payload.new.path) || (payload.old && payload.old.path) || null;
+    subs.forEach(s => { if (!p || s.match(p)) s.refresh(); });
+  }).subscribe();
+}
+function watch(match, get, cb, onErr){
+  const sub = { match, refresh: async () => { try { cb(await get()); } catch (e) { onErr && onErr(e); } } };
+  subs.add(sub); startRealtime(); sub.refresh();
+  return () => subs.delete(sub);
+}
+async function selectAll(build){
+  const out = [], PAGE = 1000;
+  for (let from = 0; ; from += PAGE){
+    const { data, error } = await build().range(from, from + PAGE - 1);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < PAGE) break;
+  }
+  return out;
+}
+const snapOf = rows => ({ docs: rows.map(r => ({ id: r.path.split('/').pop(), exists: true, data: () => r.data })), metadata: { fromCache: false } });
+
+class Col {
+  constructor(path, o = {}){ this.path = path; this.o = o; }
+  orderBy(field, dir = 'asc'){ return new Col(this.path, { ...this.o, field, dir }); }
+  limit(n){ return new Col(this.path, { ...this.o, limit: n }); }
+  doc(id){ return new Ref(this.path + '/' + (id || newId())); }
+  async add(data){ const r = this.doc(); await r.set(data); return r; }
+  async rows(){
+    let rows = await selectAll(() => sb.from('docs').select('path,data').like('path', this.path + '/%').order('path'));
+    rows = rows.filter(r => !r.path.slice(this.path.length + 1).includes('/'));
+    const f = this.o.field;
+    if (f) rows.sort((a, b) => { const x = a.data[f], y = b.data[f]; const r = x > y ? 1 : x < y ? -1 : 0; return this.o.dir === 'desc' ? -r : r; });
+    if (this.o.limit) rows = rows.slice(0, this.o.limit);
+    return rows;
+  }
+  async get(){ return snapOf(await this.rows()); }
+  onSnapshot(cb, onErr){ const pre = this.path + '/'; return watch(p => p.startsWith(pre), () => this.get(), cb, onErr); }
+}
+
+class Ref {
+  constructor(path){ this.path = path; this.id = path.split('/').pop(); }
+  async get(){
+    const { data, error } = await sb.from('docs').select('data').eq('path', this.path).maybeSingle();
+    if (error) throw error;
+    return { id: this.id, exists: !!data, data: () => (data ? data.data : undefined) };
+  }
+  async set(d){
+    const { error } = await sb.from('docs').upsert({ path: this.path, data: d });
+    if (error) throw error;
+  }
+  async update(patch){
+    const cur = await this.get();
+    if (!cur.exists) throw new Error('Documento não existe');
+    await this.set({ ...cur.data(), ...patch });
+  }
+  async delete(){
+    const { error } = await sb.from('docs').delete().eq('path', this.path);
+    if (error) throw error;
+  }
+  onSnapshot(cb, onErr){ const p0 = this.path; return watch(p => p === p0, () => this.get(), cb, onErr); }
+}
+
+const DB = { collection: p => new Col(p), doc: p => new Ref(p) };
+
+async function currentUser(){ const s = await sessionReady; return s && s.user; }
+async function isOwnerId(id){
+  const { data } = await sb.from('docs').select('data').eq('path', 'config/owner').maybeSingle();
+  return !!(data && data.data && data.data.uid === id);
+}
+const USER = {
+  me: async () => { const u = await currentUser(); return { id: u.id, isOwner: await isOwnerId(u.id) }; },
+  id: async () => (await currentUser()).id,
+  can: async () => true,
+  profiles: async () => ({})
+};
+
+function showLogin(){
+  if (document.getElementById('lgBox')) return;
+  const box = document.createElement('div');
+  box.id = 'lgBox';
+  box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#05070b;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif;color:#eef3fb;overflow:auto';
+  const inp = 'width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #1f2a38;background:#0d1219;color:#eef3fb;font-size:16px;margin-top:12px';
+  const btn = 'width:100%;margin-top:10px;padding:14px;border-radius:12px;border:0;background:#d4b37f;color:#1a1408;font-weight:700;font-size:16px';
+  box.innerHTML = '<div style="max-width:340px;width:100%;text-align:center">'
+    + '<div style="font-family:\'Cormorant Garamond\',serif;font-weight:700;font-size:34px;letter-spacing:4px;color:#f5efe6">RV <span style="color:#d4b37f">CLUB</span></div>'
+    + '<h2 style="font-family:\'Barlow Condensed\',sans-serif;font-size:28px;margin:16px 0 6px">Montador de treinos · RV Club</h2>'
+    + '<p style="color:#7f8ca0;font-size:14px;line-height:1.5">Digite o seu e-mail. Vamos mandar um código de 6 números.</p>'
+    + '<input id="lgEmail" type="email" autocomplete="email" placeholder="seu@email.com" style="' + inp + '">'
+    + '<button id="lgBtn" style="' + btn + '">Receber código</button>'
+    + '<div id="lgCodeWrap" style="display:block">'
+    +   '<input id="lgCode" inputmode="numeric" autocomplete="one-time-code" placeholder="código de 6 números" style="' + inp + ';text-align:center;font-size:18px;font-family:Inter,system-ui,sans-serif;letter-spacing:0">'
+    +   '<button id="lgVerify" style="' + btn + '">Entrar</button>'
+    + '</div>'
+    + '<p id="lgMsg" style="font-size:14px;color:#7f8ca0;min-height:20px"></p></div>';
+  document.body.appendChild(box);
+  const $ = id => box.querySelector('#' + id);
+  $('lgBtn').onclick = async () => {
+    const email = $('lgEmail').value.trim();
+    if (!email) return;
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (error){ $('lgMsg').textContent = 'Erro: ' + (error.message || error.code || 'desconhecido'); return; }
+    $('lgCodeWrap').style.display = 'block';
+    $('lgMsg').textContent = 'Código enviado! Confira seu e-mail (e o spam).';
+  };
+  $('lgVerify').onclick = async () => {
+    const email = $('lgEmail').value.trim();
+    const token = $('lgCode').value.trim();
+    const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+    if (error){ $('lgMsg').textContent = 'Código inválido ou expirado. Peça outro.'; return; }
+    location.reload();
+  };
+}
+
+window.claude = {
+  async use(name){
+    if (name === 'downloads') return { save: async ({ filename, data }) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(data); a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+    } };
+    const s = await sessionReady;
+    if (!s){ showLogin(); return null; }
+    startRealtime();
+    if (name === 'db') return DB;
+    if (name === 'user') return USER;
+    return null;
+  }
+};
+</script>
+<script>
+(() => {
+'use strict';
+function el(tag, attrs, ...kids){
+  const n = document.createElement(tag);
+  if (attrs) for (const k in attrs){ const v = attrs[k]; if (v == null || v === false) continue;
+    if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'style') n.style.cssText = v; else n.setAttribute(k, v === true ? '' : v); }
+  for (const c of kids.flat()){ if (c == null || c === false) continue; n.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return n;
+}
+function toast(msg){ const t = el('div',{class:'toast', text:msg}); document.body.append(t); setTimeout(() => t.remove(), 2600); }
+const S = {db:null, user:null, me:null};
+const TR_EX_SEED = [
+ ['supino-reto-barra','Supino reto (barra)','Peito'],['supino-reto-halter','Supino reto (halter)','Peito'],
+ ['supino-inclinado-barra','Supino inclinado (barra)','Peito'],['supino-inclinado-halter','Supino inclinado (halter)','Peito'],
+ ['supino-inclinado-smith','Supino inclinado (Smith)','Peito'],['supino-inclinado-maquina','Supino inclinado articulado (máquina)','Peito'],
+ ['supino-articulado-maquina','Supino articulado (máquina)','Peito'],['supino-declinado-barra','Supino declinado (barra)','Peito'],
+ ['supino-declinado-halter','Supino declinado (halter)','Peito'],['supino-declinado-maquina','Supino declinado (máquina)','Peito'],
+ ['crucifixo-halter','Crucifixo (halter)','Peito'],['crucifixo-maquina','Crucifixo (máquina peck deck)','Peito'],
+ ['cross-over','Cross-over (polia)','Peito'],['flexao','Flexão de braço','Peito'],
+ ['puxada-frente','Puxada frontal (pulley)','Costas'],['puxada-triangulo','Puxada com triângulo','Costas'],
+ ['remada-curvada-barra','Remada curvada (barra)','Costas'],['remada-curvada-halter','Remada curvada (halter)','Costas'],
+ ['remada-unilateral','Remada unilateral (serrote)','Costas'],['remada-maquina','Remada na máquina','Costas'],
+ ['remada-cavalinho','Remada cavalinho','Costas'],['pulldown-corda','Pulldown com corda','Costas'],
+ ['kelso-shrug','Kelso shrug (banco inclinado ou máquina)','Costas'],
+ ['y-raise-cabo','Y-raise no cabo (banco inclinado)','Ombros'],['lateral-cabo-costas','Elevação lateral no cabo (por trás das costas)','Ombros'],
+ ['lateral-cabo-deitado','Elevação lateral deitado no cabo','Ombros'],['crucifixo-inverso-cruzado','Crucifixo inverso cruzado no cabo (pegada neutra)','Ombros'],
+ ['cuban-press','Cuban press','Ombros'],['kenan-flaps','Kenan Flaps','Ombros'],
+ ['agachamento-sumo-maquina','Agachamento sumô (máquina)','Pernas'],
+ ['pulldown-maquina','Pulldown (máquina)','Costas'],['remada-dy-row','Remada DY Row (máquina)','Costas'],['remada-hammer-neutra','Remada Hammer (pegada neutra)','Costas'],
+ ['barra-fixa','Barra fixa','Costas'],['levantamento-terra','Levantamento terra','Costas'],
+ ['agachamento-livre','Agachamento livre (barra)','Pernas'],['agachamento-smith','Agachamento no Smith','Pernas'],
+ ['agachamento-goblet','Agachamento goblet','Pernas'],['agachamento-hack','Agachamento hack','Pernas'],
+ ['leg-press-45','Leg press 45°','Pernas'],['leg-press-horizontal','Leg press horizontal','Pernas'],
+ ['cadeira-extensora','Cadeira extensora','Pernas'],['cadeira-flexora','Cadeira flexora','Pernas'],
+ ['mesa-flexora','Mesa flexora','Pernas'],['stiff-barra','Stiff (barra)','Pernas'],['stiff-halter','Stiff (halter)','Pernas'],
+ ['afundo-halter','Afundo (halter)','Pernas'],['passada','Passada','Pernas'],['avanco-bulgaro','Búlgaro com halteres','Pernas'],['avanco-bulgaro-smith','Búlgaro no Smith','Pernas'],
+ ['panturrilha-em-pe','Panturrilha em pé','Pernas'],['panturrilha-sentado','Panturrilha sentado','Pernas'],
+ ['cadeira-abdutora','Cadeira abdutora','Glúteos'],['cadeira-adutora','Cadeira adutora','Glúteos'],['abducao-cabo','Abdução no cabo','Glúteos'],['extensao-quadril','Extensão de quadril','Glúteos'],['extensao-quadril-cross','Extensão de quadril cruzada no crossover','Glúteos'],
+ ['elevacao-pelvica','Elevação pélvica no solo','Glúteos'],['ponte-solo','Ponte no solo','Glúteos'],['hip-thrust','Hip thrust','Glúteos'],
+ ['gluteo-polia','Glúteo no cabo (coice)','Glúteos'],
+ ['desenvolvimento-halter','Desenvolvimento (halter)','Ombros'],['desenvolvimento-barra','Desenvolvimento (barra)','Ombros'],
+ ['desenvolvimento-maquina','Desenvolvimento articulado (máquina)','Ombros'],['desenvolvimento-smith','Desenvolvimento no Smith','Ombros'],
+ ['elevacao-lateral-halter','Elevação lateral (halter)','Ombros'],['elevacao-lateral-cabo','Elevação lateral (cabo)','Ombros'],
+ ['elevacao-frontal','Elevação frontal','Ombros'],['crucifixo-inverso-maquina','Crucifixo inverso (máquina)','Ombros'],
+ ['face-pull','Face pull','Ombros'],['encolhimento-halter','Encolhimento (halter)','Ombros'],
+ ['rosca-direta-barra','Rosca direta (barra)','Bíceps'],['rosca-direta-halter','Rosca direta (halter)','Bíceps'],
+ ['rosca-alternada','Rosca alternada (halter)','Bíceps'],['rosca-scott','Rosca Scott (máquina)','Bíceps'],
+ ['rosca-martelo','Rosca martelo','Bíceps'],['rosca-polia','Rosca na polia','Bíceps'],
+ ['triceps-corda','Tríceps corda (polia)','Tríceps'],['triceps-barra-polia','Tríceps barra (polia)','Tríceps'],
+ ['triceps-testa','Tríceps testa','Tríceps'],['triceps-frances-halter','Tríceps francês (halter)','Tríceps'],
+ ['triceps-coice','Tríceps coice','Tríceps'],['mergulho-banco','Mergulho no banco','Tríceps'],
+ ['triceps-maquina','Tríceps na máquina','Tríceps'],['supino-fechado','Supino fechado','Tríceps'],
+ ['abdominal-supra','Abdominal supra','Abdômen'],['abdominal-infra','Abdominal infra','Abdômen'],
+ ['abdominal-maquina','Abdominal na máquina','Abdômen'],['prancha','Prancha','Abdômen'],
+ ['abdominal-polia','Abdominal na polia','Abdômen'],['russian-twist','Russian twist','Abdômen'],
+ ['elevacao-pernas','Elevação de pernas','Abdômen'],
+ ['skierg','SkiErg','Hyrox/Cardio'],['sled-push','Sled push (trenó)','Hyrox/Cardio'],
+ ['sled-pull','Sled pull (trenó)','Hyrox/Cardio'],['burpee-broad-jump','Burpee broad jump','Hyrox/Cardio'],
+ ['remo-ergometro','Remo (ergômetro)','Hyrox/Cardio'],['farmers-carry','Farmer’s carry','Hyrox/Cardio'],
+ ['sandbag-lunges','Sandbag lunges','Hyrox/Cardio'],['wall-balls','Wall balls','Hyrox/Cardio'],
+ ['corrida-esteira','Corrida (esteira)','Hyrox/Cardio'],['bike-ergometrica','Bike ergométrica','Hyrox/Cardio'],
+ ['caminhada-esteira','Caminhada (esteira)','Hyrox/Cardio'],
+ ['kettlebell-swing','Kettlebell swing','Funcional'],['clean-jerk','Clean and jerk','Funcional'],
+ ['thruster','Thruster','Funcional'],['box-jump','Box jump','Funcional'],['battle-rope','Battle rope','Funcional'],
+ ['burpee','Burpee','Funcional'],['mountain-climber','Mountain climber','Funcional'],['corda-pular','Corda (pular)','Funcional'],
+['supino-reto-maquina','Supino reto (máquina)','Peito'],
+['supino-reto-smith','Supino reto (Smith)','Peito'],
+['supino-declinado-smith','Supino declinado (Smith)','Peito'],
+['supino-neutro-halter','Supino com halteres pegada neutra','Peito'],
+['mergulho-paralelas','Mergulho nas paralelas (peito)','Peito'],
+['flexao-inclinada','Flexão inclinada','Peito'],
+['flexao-declinada','Flexão declinada (pés elevados)','Peito'],
+['crucifixo-inclinado-halter','Crucifixo inclinado (halter)','Peito'],
+['crucifixo-declinado-halter','Crucifixo declinado (halter)','Peito'],
+['crucifixo-cabo-alto','Crucifixo no cabo, polia alta','Peito'],
+['crucifixo-cabo-baixo','Crucifixo no cabo, polia baixa','Peito'],
+['cross-over-alto','Cross-over na polia alta','Peito'],
+['cross-over-baixo','Cross-over na polia baixa','Peito'],
+['pullover-polia','Pullover na polia','Costas'],
+['pullover-halter','Pullover com halter','Costas'],
+['puxada-supinada','Puxada supinada (pulley)','Costas'],
+['puxada-neutra','Puxada pegada neutra (pulley)','Costas'],
+['puxada-aberta','Puxada aberta (pulley)','Costas'],
+['remada-alta','Remada alta','Costas'],
+['remada-t','Remada T (barra)','Costas'],
+['remada-unilateral-polia','Remada unilateral na polia','Costas'],
+['barra-fixa-supinada','Barra fixa supinada','Costas'],
+['barra-fixa-neutra','Barra fixa pegada neutra','Costas'],
+['barra-fixa-assistida','Barra fixa assistida (máquina)','Costas'],
+['hiperextensao','Hiperextensão lombar','Costas'],
+['rosca-concentrada-halter','Rosca concentrada (halter)','Bíceps'],
+['rosca-inversa-barra','Rosca inversa (barra)','Bíceps'],
+['rosca-inversa-halter','Rosca inversa (halter)','Bíceps'],
+['rosca-banco-inclinado','Rosca no banco inclinado (halter)','Bíceps'],
+['rosca-scott-halter','Rosca Scott (halter)','Bíceps'],
+['rosca-scott-barra','Rosca Scott (barra EZ)','Bíceps'],
+['rosca-martelo-corda','Rosca martelo na polia (corda)','Bíceps'],
+['rosca-polia-corda','Rosca na polia com corda','Bíceps'],
+['rosca-spider','Rosca spider','Bíceps'],
+['rosca-zottman','Rosca Zottman','Bíceps'],
+['rosca-21','Rosca 21','Bíceps'],
+['triceps-frances-polia','Tríceps francês na polia','Tríceps'],
+['triceps-testa-halter','Tríceps testa com halter','Tríceps'],
+['triceps-testa-polia','Tríceps testa na polia','Tríceps'],
+['triceps-testa-inclinado','Tríceps testa no banco inclinado','Tríceps'],
+['triceps-testa-barra-ez','Tríceps testa (barra EZ)','Tríceps'],
+['triceps-corda-unilateral','Tríceps corda unilateral','Tríceps'],
+['triceps-polia-supinada','Tríceps na polia (pegada supinada)','Tríceps'],
+['abdominal-declinado','Abdominal declinado','Abdômen'],
+['abdominal-obliquo-cabo','Abdominal oblíquo no cabo','Abdômen'],
+['abdominal-bicicleta','Abdominal bicicleta','Abdômen'],
+['abdominal-remador','Abdominal remador','Abdômen'],
+['abdominal-canivete','Abdominal canivete','Abdômen'],
+['abdominal-vela','Abdominal vela','Abdômen'],
+['abdominal-canoa','Abdominal canoa','Abdômen'],
+['abdominal-rolinho','Abdominal no rolinho','Abdômen'],
+['abdominal-bola-suica','Abdominal na bola suíça','Abdômen'],
+['abdominal-tesoura','Abdominal tesoura','Abdômen'],
+['abdominal-v-up','Abdominal V-up','Abdômen'],
+['abdominal-reverso','Abdominal reverso no banco','Abdômen'],
+['abdominal-toque-pes','Abdominal toque nos pés','Abdômen'],
+['abdominal-roda','Roda abdominal','Abdômen'],
+['prancha-lateral','Prancha lateral','Abdômen'],
+['elevacao-joelhos','Elevação de joelhos (suspenso)','Abdômen'],
+['banco-lombar','Banco lombar 45°','Abdômen']
+,
+['mob-tornozelo-parede','Mobilidade de tornozelo (joelho na parede)','Mobilidade'],
+['mob-tornozelo-rotacao','Mobilidade de tornozelo (rotação)','Mobilidade'],
+['mob-quadril-90-90','Mobilidade de quadril 90/90','Mobilidade'],
+['mob-quadril-circulos','Círculos de quadril','Mobilidade'],
+['mob-flexor-quadril','Alongamento de flexores do quadril (afundo)','Mobilidade'],
+['mob-gluteo-figura4','Alongamento de glúteo (figura 4)','Mobilidade'],
+['mob-isquiotibial','Alongamento de isquiotibiais','Mobilidade'],
+['mob-adutores','Alongamento de adutores (borboleta)','Mobilidade'],
+['mob-torax-rotacao','Rotação torácica','Mobilidade'],
+['mob-torax-rolo','Extensão torácica no rolo','Mobilidade'],
+['gato-vaca','Gato e vaca','Mobilidade'],
+['mckenzie-cobra','Extensão de McKenzie (cobra)','Mobilidade'],
+['superman','Superman','Mobilidade'],
+['bird-dog','Bird dog','Mobilidade'],
+['dead-bug','Dead bug','Mobilidade'],
+['peitoral-porta','Alongamento de peitoral na porta','Mobilidade'],
+['ombro-circulos','Círculos de ombro','Mobilidade'],
+['ombro-rotacao-externa-elastico','Rotação externa de ombro com elástico','Mobilidade'],
+['ombro-pendulo','Pêndulo de ombro','Mobilidade'],
+['ombro-passagem-bastao','Passagem de bastão (mobilidade de ombro)','Mobilidade'],
+['mob-escapula','Mobilidade de escápula (na parede)','Mobilidade'],
+['mob-livro-parede','Abre e fecha o livro (na parede)','Mobilidade'],
+['wall-slide','Wall slide (deslize na parede)','Mobilidade'],
+['cao-olhando-baixo','Cão olhando para baixo','Mobilidade'],
+['postura-crianca','Postura da criança','Mobilidade'],
+['mob-agachamento','Mobilidade de agachamento profundo','Mobilidade'],
+['mob-punho','Mobilidade de punho','Mobilidade'],
+['agachamento-sissy','Agachamento sissy','Pernas'],
+['leg-press-unilateral','Leg press unilateral','Pernas'],
+['avanco-caminhada','Avanço caminhando (halter)','Pernas'],
+['passada-reversa','Passada reversa (halter)','Pernas'],
+['step-up','Step-up no banco','Pernas'],
+['good-morning','Good morning','Pernas'],
+['romeno-unilateral','Levantamento romeno unilateral','Pernas'],
+['mesa-flexora-unilateral','Mesa flexora unilateral','Pernas'],
+['cadeira-flexora-unilateral','Cadeira flexora unilateral','Pernas'],
+['cadeira-extensora-unilateral','Cadeira extensora unilateral','Pernas'],
+['nordic','Flexão nórdica (Nordic)','Pernas'],
+['panturrilha-leg-press','Panturrilha no leg press','Pernas'],
+['hip-thrust-maquina','Elevação pélvica na máquina','Glúteos'],
+['hip-thrust-unilateral','Hip thrust unilateral','Glúteos'],
+['ponte-unilateral','Ponte unilateral','Glúteos'],
+['abducao-elastico','Abdução de quadril com elástico','Glúteos'],
+['coice-elastico','Coice com elástico (quadrupede)','Glúteos'],
+['coice-maquina','Coice na máquina','Glúteos'],
+['agachamento-sumo-halter','Agachamento sumô com halter','Glúteos'],
+['encolhimento-barra','Encolhimento com barra','Ombros'],
+['desenvolvimento-arnold','Desenvolvimento Arnold','Ombros'],
+['elevacao-lateral-maquina','Elevação lateral na máquina','Ombros'],
+['elevacao-frontal-cabo','Elevação frontal no cabo','Ombros'],
+['desenvolvimento-unilateral','Desenvolvimento unilateral (halter)','Ombros'],
+['crucifixo-inverso-halter','Crucifixo inverso (halter)','Ombros'],
+['crucifixo-inverso-cabo','Crucifixo inverso no cabo','Ombros'],
+['supino-unilateral-cabo','Supino unilateral no cabo','Peito'],
+['rosca-cabo-unilateral','Rosca unilateral no cabo','Bíceps'],
+['rosca-barra-w','Rosca na barra W','Bíceps'],
+['triceps-coice-halter','Tríceps coice com halter','Tríceps'],
+['pallof-press','Pallof press','Abdômen'],
+['wood-chop','Wood chop no cabo','Abdômen'],
+['hollow-hold','Hollow hold','Abdômen']
+];
+const TR_UNI = new Set(['mob-tornozelo-parede','mob-tornozelo-rotacao','mob-quadril-90-90','mob-quadril-circulos','mob-flexor-quadril','mob-gluteo-figura4','mob-isquiotibial','mob-adutores','mob-torax-rotacao','mob-torax-rolo','gato-vaca','mckenzie-cobra','superman','bird-dog','dead-bug','peitoral-porta','ombro-circulos','ombro-rotacao-externa-elastico','ombro-pendulo','ombro-passagem-bastao','wall-slide','cao-olhando-baixo','postura-crianca','mob-agachamento','mob-punho','mesa-flexora-unilateral','cadeira-flexora-unilateral','cadeira-extensora-unilateral','panturrilha-leg-press','abducao-elastico','coice-elastico','coice-maquina','encolhimento-barra','elevacao-lateral-maquina','elevacao-frontal-cabo','crucifixo-inverso-halter','crucifixo-inverso-cabo','rosca-cabo-unilateral','rosca-barra-w','triceps-coice-halter','crucifixo-inclinado-halter','crucifixo-declinado-halter','crucifixo-cabo-alto','crucifixo-cabo-baixo','cross-over-alto','cross-over-baixo','pullover-polia','pullover-halter','rosca-concentrada-halter','rosca-inversa-barra','rosca-inversa-halter','rosca-banco-inclinado','rosca-scott-halter','rosca-scott-barra','rosca-martelo-corda','rosca-polia-corda','rosca-spider','rosca-zottman','rosca-21','triceps-frances-polia','triceps-testa-halter','triceps-testa-polia','triceps-testa-inclinado','triceps-testa-barra-ez','triceps-corda-unilateral','triceps-polia-supinada','abdominal-supra','abdominal-polia','abdominal-maquina','abdominal-declinado','abdominal-obliquo-cabo','elevacao-joelhos','extensao-quadril','extensao-quadril-cross','abducao-cabo','crucifixo-halter','crucifixo-maquina','cross-over','crucifixo-inverso-cruzado','crucifixo-inverso-maquina',
+  'lateral-cabo-costas','lateral-cabo-deitado','elevacao-lateral-halter','elevacao-lateral-cabo','elevacao-frontal','y-raise-cabo',
+  'kelso-shrug','encolhimento-halter','rosca-direta-barra','rosca-direta-halter','rosca-alternada','rosca-scott','rosca-martelo','rosca-polia',
+  'triceps-corda','triceps-barra-polia','triceps-testa','triceps-frances-halter','triceps-coice','triceps-maquina',
+  'cadeira-extensora','cadeira-flexora','mesa-flexora','cadeira-abdutora','cadeira-adutora','gluteo-polia','elevacao-pernas',
+  'panturrilha-em-pe','panturrilha-sentado']);
+const TR_MOB = new Set(['mob-escapula','mob-livro-parede','mob-tornozelo-parede','mob-tornozelo-rotacao','mob-quadril-90-90','mob-quadril-circulos','mob-flexor-quadril','mob-gluteo-figura4','mob-isquiotibial','mob-adutores','mob-torax-rotacao','mob-torax-rolo','gato-vaca','mckenzie-cobra','superman','bird-dog','dead-bug','peitoral-porta','ombro-circulos','ombro-rotacao-externa-elastico','ombro-pendulo','ombro-passagem-bastao','wall-slide','cao-olhando-baixo','postura-crianca','mob-agachamento','mob-punho']);
+const TR_LADO = new Set(['mob-livro-parede','mob-tornozelo-parede','mob-tornozelo-rotacao','mob-quadril-90-90','mob-quadril-circulos','mob-flexor-quadril','mob-gluteo-figura4','mob-isquiotibial','mob-adutores','mob-torax-rotacao','ombro-circulos','ombro-rotacao-externa-elastico','ombro-pendulo','ombro-passagem-bastao','wall-slide','peitoral-porta','dead-bug','bird-dog','mob-punho']);
+const TR_MTEMPO = new Set(['mckenzie-cobra','superman','postura-crianca','cao-olhando-baixo','mob-quadril-90-90','mob-flexor-quadril','mob-gluteo-figura4','mob-isquiotibial','mob-adutores','peitoral-porta','dead-bug','bird-dog']);
+const TR_SPLITS = {
+  'Push':   ['supino-inclinado-halter','supino-articulado-maquina','crucifixo-maquina','desenvolvimento-halter','elevacao-lateral-cabo','y-raise-cabo','triceps-corda','triceps-frances-halter'],
+  'Pull':   ['puxada-frente','remada-hammer-neutra','remada-unilateral','pulldown-corda','crucifixo-inverso-cruzado','kelso-shrug','rosca-scott','rosca-martelo'],
+  'Legs':   ['agachamento-hack','leg-press-45','cadeira-extensora','mesa-flexora','stiff-halter','cadeira-abdutora','panturrilha-em-pe','panturrilha-sentado'],
+  'Upper':  ['supino-inclinado-halter','puxada-frente','desenvolvimento-halter','remada-hammer-neutra','elevacao-lateral-cabo','crucifixo-inverso-cruzado','triceps-corda','rosca-direta-halter'],
+  'Lower':  ['agachamento-hack','leg-press-45','stiff-halter','cadeira-extensora','mesa-flexora','cadeira-abdutora','panturrilha-em-pe','abdominal-maquina'],
+  'Glutes': ['hip-thrust-maquina','stiff-halter','avanco-bulgaro','agachamento-sumo-maquina','elevacao-pelvica','gluteo-polia','cadeira-abdutora','mesa-flexora'],
+  'Quads':  ['agachamento-hack','leg-press-45','agachamento-smith','avanco-bulgaro','cadeira-extensora','leg-press-horizontal','afundo-halter','panturrilha-em-pe']
+};
+// ===================== Treinos: montador de planilhas da Roberta =====================
+// Só a treinadora (e a dona do app) veem a aba. As planilhas ficam na área privada dela
+// (rvplanilhas/<id> no Supabase), salvas sozinhas a cada mudança. O envio é por imagem.
+const TR_ISO = new Set(['prancha','prancha-lateral','hollow-hold','abdominal-canoa']);
+const TR_ISO_SEG = {'abdominal-canoa': 15};
+const TR_PRESET = {
+  sup: [{ex:'ombro-passagem-bastao', reps:12}, {ex:'mob-escapula', reps:12}, {ex:'mob-livro-parede', reps:12}],
+  inf: [{ex:'mob-tornozelo-parede', reps:10}, {ex:'mob-quadril-90-90', reps:10}, {ex:'mob-gluteo-figura4'}]
+};
+const trSemAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const trEx = id => TR_EX_SEED.find(e => e[0] === id);
+const trNome = id => (trEx(id) || [id, id])[1];
+const trGrupo = id => (trEx(id) || [0,0,'Outro'])[2];
+const trSemPrep = id => TR_MOB.has(id) || trGrupo(id) === 'Abdômen';
+function trSug(id){
+  if (TR_ISO.has(id)){ const s = TR_ISO_SEG[id] || 30; return {sr:3, rmin:s, rmax:s, tempo:true, aq:0, desc:'60s'}; }
+  if (trGrupo(id) === 'Abdômen') return {sr:3, rmin:15, rmax:20, aq:0, desc:'60s'};
+  if (TR_MOB.has(id)){ const t = TR_MTEMPO.has(id); return {sr:1, rmin:t ? 30 : 10, rmax:t ? 30 : 10, tempo:t, aq:0, desc:'60s'}; }
+  if (TR_UNI.has(id)) return {sr:3, rmin:8, rmax:12, aq:0, desc:'90s'};
+  return {sr:2, rmin:6, rmax:10, aq:1, desc:'90s'};
+}
+function trItem(id, bloco){
+  return {ex:id, ...trSug(id), ap:0, apOn:false, uni:false, bi:false, obs:'', bloco: trSemPrep(id) ? 'prep' : (bloco || 'main')};
+}
+function trTipo(nome){
+  const n = trSemAc(nome);
+  if (/super|upper|peito|costas|push|pull|ombro|braco/.test(n)) return 'sup';
+  if (/infer|perna|lower|leg|glute|quad|posterior/.test(n)) return 'inf';
+  return null;
+}
+function trAplicaPreset(b){
+  if (b.presetFeito || b.itens.some(i => i.bloco === 'prep')) return;
+  const t = trTipo(b.nome); if (!t) return;
+  b.presetFeito = true;
+  b.itens.unshift(...TR_PRESET[t].map(p => { const it = trItem(p.ex, 'prep'); if (p.reps){ it.rmin = p.reps; it.rmax = p.reps; it.tempo = false; } return it; }));
+}
+const trOrdena = b => { b.itens = [...b.itens.filter(i => i.bloco === 'prep'), ...b.itens.filter(i => i.bloco !== 'prep')]; };
+const trLetra = P => 'ABCDEFGHIJ'.split('').find(l => !P.blocos.some(b => b.letra === l)) || '';
+const trNovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+const TR = {uid:null, lista:null, P:null, bi:0, timer:null, root:null, unsub:null, q:'', g:'Todos'};
+async function trUid(){
+  if (TR.uid) return TR.uid;
+  try { TR.uid = (S.user && S.user.id) ? await S.user.id() : null; } catch(e){}
+  TR.uid = TR.uid || S.me; return TR.uid;
+}
+async function trCarregar(){
+  if (TR.unsub) return;
+  const uid = await trUid();
+  TR.unsub = S.db.collection('rvplanilhas/'+uid).onSnapshot(snap => {
+    TR.lista = snap.docs.map(d => ({id:d.id, ...d.data()})).filter(x => x.tipo === 'planilha').sort((a,b) => (b.ts||0) - (a.ts||0));
+    if (!TR.P) trRender();
+  }, e => { console.warn(e); TR.lista = TR.lista || []; trRender(); });
+}
+function trRecarregar(){ if (TR.unsub){ try { TR.unsub(); } catch(e){} TR.unsub = null; } trCarregar(); }
+function trSalvar(){
+  if (!TR.P) return;
+  TR.P.ts = Date.now();
+  try { localStorage.setItem('rv-tr-rascunho', JSON.stringify(TR.P)); } catch(e){}
+  clearTimeout(TR.timer);
+  TR.timer = setTimeout(async () => {
+    const uid = await trUid(); const P = TR.P; if (!P) return;
+    try { await S.db.collection('rvplanilhas/'+uid).doc(P.id).set(JSON.parse(JSON.stringify(P))); }
+    catch(e){ console.warn(e); toast('Não deu para salvar agora. Seu rascunho está guardado neste celular.'); }
+  }, 700);
+}
+function trSheet(title, body){
+  trFechaSheet();
+  const bg = el('div',{class:'sheet-bg'});
+  const sh = el('div',{class:'sheet'}, el('div',{class:'grab'}), el('div',{class:'sheet-h'}, el('h2',{text:title}), el('button',{class:'x', text:'✕', 'aria-label':'Fechar', onclick:trFechaSheet})), body);
+  bg.append(sh); bg.addEventListener('click', e => { if (e.target === bg) trFechaSheet(); });
+  document.body.append(bg); document.body.style.overflow = 'hidden'; TR.sheet = bg; return sh;
+}
+function trFechaSheet(){ if (TR.sheet){ TR.sheet.remove(); TR.sheet = null; document.body.style.overflow = ''; } }
+
+function treinosView(){
+  if (!TR.root) TR.root = el('div');
+  if (!TR.started){ TR.started = true; trCarregar(); trRender(); }
+  return TR.root;
+}
+function trRender(){
+  if (!TR.root) return;
+  const y = window.scrollY;
+  TR.root.replaceChildren(TR.P ? trEditor() : trListaView());
+  window.scrollTo(0, y);
+}
+function trAbrir(P){ TR.P = P; TR.bi = 0; window.scrollTo(0,0); trRender(); }
+function trListaView(){
+  const w = el('div');
+  w.append(el('h2',{text:'Montar treinos'}),
+    el('p',{class:'mut', style:'margin-top:-6px;line-height:1.45', text:'Monte a planilha da aluna (treinos A, B, C…) e gere uma imagem para mandar no WhatsApp. Tudo é salvo sozinho.'}),
+    el('button',{class:'btn ghost', style:'margin:6px 0 0', text:'⬇ Importar planilhas do RV Club', onclick: trImportar}),
+    el('button',{class:'btn', style:'margin:10px 0 16px', text:'＋ Nova planilha', onclick:() => { const P = {id:trNovoId(), tipo:'planilha', nome:'', aluna:'', ts:Date.now(), blocos:[{letra:'A', nome:'', itens:[]}]}; trAbrir(P); trSalvar(); }}));
+  let rasc = null; try { rasc = JSON.parse(localStorage.getItem('rv-tr-rascunho') || 'null'); } catch(e){}
+  if (rasc && TR.lista && !TR.lista.some(x => x.id === rasc.id && (x.ts||0) >= (rasc.ts||0)))
+    w.append(el('div',{class:'note'}, 'Você tem uma planilha que ainda não tinha sido salva. ', el('button',{class:'link', text:'Continuar editando', onclick:() => { trAbrir(rasc); trSalvar(); }})));
+  if (!TR.lista){ w.append(el('div',{class:'loading', text:'Carregando…'})); return w; }
+  if (!TR.lista.length) w.append(el('div',{class:'empty'}, el('div',{class:'big', text:'📋'}), 'Nenhuma planilha ainda.'));
+  for (const P of TR.lista){
+    w.append(el('div',{class:'card pad', style:'cursor:pointer', onclick:() => trAbrir(JSON.parse(JSON.stringify(P)))},
+      el('div',{class:'nm', text:(P.nome || 'Planilha sem nome')}),
+      el('div',{class:'mut', text:(P.aluna ? P.aluna+' · ' : '')+P.blocos.length+' treino(s) · '+(P.blocos.map(b => b.letra).join(', '))}),
+      el('div',{class:'row', style:'margin-top:10px;gap:14px'},
+        el('button',{class:'link', text:'Duplicar', onclick: e => { e.stopPropagation(); const c = JSON.parse(JSON.stringify(P)); c.id = trNovoId(); c.nome = (P.nome || 'Planilha')+' (cópia)'; c.aluna = ''; trAbrir(c); trSalvar(); }}),
+        el('button',{class:'link', style:'color:var(--danger)', text:'Apagar', onclick: e => { e.stopPropagation(); trConfirma('Apagar a planilha?', 'Ela some da sua lista. Não dá para desfazer.', async () => { const uid = await trUid(); try { await S.db.collection('rvplanilhas/'+uid).doc(P.id).delete(); } catch(err){ toast('Não deu para apagar.'); } trRecarregar(); }); }}))));
+  }
+  return w;
+}
+function trImportar(){
+  const ta = el('textarea',{rows:8, placeholder:'Cole aqui o que o botão "Exportar planilhas" do RV Club copiou'});
+  const ok = el('button',{class:'btn', style:'margin-top:10px', text:'Importar', onclick: async () => {
+    let v; try { v = JSON.parse(ta.value.trim()); } catch(e){ toast('Não reconheci o texto colado. Copie de novo no RV Club.'); return; }
+    const arr = Array.isArray(v) ? v : (v && Array.isArray(v.planilhas) ? v.planilhas : (v && v.blocos ? [v] : []));
+    if (!arr.length){ toast('Não achei planilhas no texto colado.'); return; }
+    ok.disabled = true;
+    const uid = await trUid(); let n = 0;
+    for (const x of arr){
+      if (!x || !Array.isArray(x.blocos)) continue;
+      const P = JSON.parse(JSON.stringify(x));
+      P.id = String(P.id || '').replace(/[^A-Za-z0-9_-]/g, '') || trNovoId();
+      P.tipo = 'planilha'; P.ts = P.ts || Date.now();
+      if (!P.periodizacao) P.periodizacao = P.obs || P.nota || P.observacao || P.observacoes || P.periodo || '';
+      P.blocos = P.blocos.map((b, i) => ({...b, letra: b.letra || 'ABCDEFGHIJ'[i], nome: b.nome || '', itens: (b.itens || []).filter(it => it && it.ex)}));
+      try { await S.db.collection('rvplanilhas/'+uid).doc(P.id).set(P); n++; } catch(e){ console.warn(e); }
+    }
+    trFechaSheet(); toast(n ? n+' planilha(s) importada(s)' : 'Nenhuma planilha importada'); trRecarregar();
+  }});
+  trSheet('Importar planilhas', el('div',{}, el('p',{class:'mut', style:'margin-top:0;line-height:1.45', text:'No RV Club, toque em "Exportar planilhas". Depois volte aqui, cole no campo abaixo e toque em Importar.'}), ta, ok));
+}
+function trConfirma(t, msg, fn){
+  trSheet(t, el('div',{}, el('p',{class:'mut', style:'line-height:1.5', text:msg}),
+    el('button',{class:'btn danger', text:'Sim, apagar', onclick: async () => { await fn(); trFechaSheet(); }}), el('div',{style:'height:8px'}),
+    el('button',{class:'btn ghost', text:'Cancelar', onclick:trFechaSheet})));
+}
+function trSel(lbl, val, opts, onch){
+  return el('div',{style:'flex:1;min-width:0'}, el('label',{text:lbl, style:'margin:8px 0 4px;font-size:12px'}),
+    el('select',{style:'padding:9px', onchange: e => onch(+e.target.value)}, ...opts.map(([v, t]) => el('option',{value:v, text:t, selected: +val === v}))));
+}
+function trEditor(){
+  const P = TR.P, w = el('div');
+  if (TR.bi >= P.blocos.length) TR.bi = 0;
+  const b = P.blocos[TR.bi];
+  w.append(el('div',{class:'row', style:'margin-bottom:6px'},
+    el('button',{class:'link', text:'← Minhas planilhas', onclick:() => { trSalvar(); TR.P = null; trRender(); setTimeout(trRecarregar, 900); }})));
+  w.append(el('label',{text:'Nome da aluna'}), el('input',{value:P.aluna || '', placeholder:'Ex.: Ana Clara', oninput: e => { P.aluna = e.target.value; trSalvar(); }}));
+  w.append(el('label',{text:'Nome da planilha'}), el('input',{value:P.nome || '', placeholder:'Ex.: Hipertrofia 6 semanas', oninput: e => { P.nome = e.target.value; trSalvar(); }}));
+  const per = el('textarea',{rows:3, placeholder:'Ex.: Semana 1 a 5: 2 válidas, 6–12 reps… (aparece no topo da imagem)', oninput: e => { P.periodizacao = e.target.value; trSalvar(); }}); per.value = P.periodizacao || '';
+  w.append(el('label',{text:'Periodização / observações (opcional)'}), per);
+  // abas dos treinos
+  w.append(el('div',{class:'seg', style:'margin-top:16px'},
+    ...P.blocos.map((x, i) => el('button',{class:'chip'+(i === TR.bi ? ' on' : ''), text:'Treino '+x.letra, onclick:() => { TR.bi = i; trRender(); }})),
+    trLetra(P) ? el('button',{class:'chip', text:'＋ Treino', onclick:() => { P.blocos.push({letra:trLetra(P), nome:'', itens:[]}); TR.bi = P.blocos.length - 1; trSalvar(); trRender(); }}) : null));
+  w.append(el('div',{class:'row', style:'align-items:flex-end'},
+    el('div',{style:'flex:1'}, el('label',{text:'Nome do treino '+b.letra}),
+      el('input',{value:b.nome || '', placeholder:'Ex.: Superior, Inferior, Glúteo', oninput: e => { b.nome = e.target.value; trSalvar(); },
+        onchange: () => { const antes = b.itens.length; trAplicaPreset(b); if (b.itens.length !== antes){ trSalvar(); trRender(); } }})),
+    P.blocos.length > 1 ? el('button',{class:'btn ghost sm', style:'margin-bottom:2px', text:'Apagar '+b.letra, onclick:() => trConfirma('Apagar o treino '+b.letra+'?', 'Os exercícios deste treino serão removidos da planilha.', () => { P.blocos.splice(TR.bi, 1); TR.bi = 0; trSalvar(); trRender(); })}) : null));
+  if (!b.itens.length) w.append(el('div',{class:'mut', style:'margin-top:12px'}, 'Treino pronto: ',
+    ...Object.keys(TR_SPLITS).map(n => el('button',{class:'chip', style:'margin:6px 6px 0 0;padding:7px 12px', text:n, onclick:() => {
+      b.nome = b.nome || n; b.itens = TR_SPLITS[n].filter(trEx).map(id => trItem(id, 'main')); b.presetFeito = false; trAplicaPreset(b); trSalvar(); trRender(); }}))));
+  trOrdena(b);
+  let atual = null;
+  b.itens.forEach((it, idx) => {
+    const sec = it.bloco === 'prep' ? 'prep' : 'main';
+    if (sec !== atual){ atual = sec; w.append(el('div',{class:'sec'}, el('h4',{text: sec === 'prep' ? 'Preparação' : 'Parte principal'}))); }
+    w.append(trCard(b, it, idx));
+  });
+  w.append(el('div',{class:'row', style:'margin-top:14px'},
+    el('button',{class:'btn ghost', text:'＋ Preparação', onclick:() => trPicker(b, 'prep')}),
+    el('button',{class:'btn ghost', text:'＋ Parte principal', onclick:() => trPicker(b, 'main')})));
+  w.append(el('div',{style:'height:18px'}),
+    el('button',{class:'btn', text:'📷 Gerar imagem para enviar', onclick:() => trImagens(P)}),
+    el('div',{style:'height:10px'}),
+    el('button',{class:'btn ghost', text:'Copiar em texto', onclick: async e => { try { await navigator.clipboard.writeText(trTexto(P)); toast('Treino copiado'); } catch(err){ toast('Não consegui copiar neste aparelho.'); } }}),
+    el('p',{class:'mut', style:'text-align:center;margin-top:12px', text:'Salvo automaticamente.'}));
+  return w;
+}
+function trCard(b, it, idx){
+  const prev = b.itens[idx-1], next = b.itens[idx+1];
+  const mesmo = x => x && (x.bloco === 'prep') === (it.bloco === 'prep');
+  const mexe = d => { const j = idx + d; [b.itens[idx], b.itens[j]] = [b.itens[j], b.itens[idx]]; trSalvar(); trRender(); };
+  const toggle = (k, extra) => el('button',{class:'chip'+(it[k] ? ' on' : ''), style:'padding:7px 12px;font-size:13px', text:extra, onclick:() => {
+    it[k] = !it[k];
+    if (k === 'tempo'){ const v = it.tempo ? 30 : 10; it.rmin = v; it.rmax = v; }
+    trSalvar(); trRender(); }});
+  const reps = [...Array(31).keys()].slice(1).map(n => [n, String(n)]);
+  const segs = [10,15,20,30,40,45,60,90,120].map(n => [n, n+' s']);
+  const linha = el('div',{class:'row', style:'gap:8px;flex-wrap:nowrap'},
+    trSel('Séries', it.sr, [1,2,3,4,5,6].map(n => [n, String(n)]), v => { it.sr = v; trSalvar(); }),
+    it.tempo ? trSel('Segundos', it.rmin, segs, v => { it.rmin = v; it.rmax = v; trSalvar(); })
+             : trSel('Reps de', it.rmin, reps, v => { it.rmin = v; if (it.rmax < v) it.rmax = v; trSalvar(); }),
+    it.tempo ? null : trSel('até', it.rmax, reps, v => { it.rmax = v; trSalvar(); }));
+  const prep = trSemPrep(it.ex) ? null : el('div',{class:'row', style:'gap:8px;align-items:flex-end'},
+    trSel('Aquecimento', it.aq, [0,1,2,3].map(n => [n, n ? String(n) : 'Nenhum']), v => { it.aq = v; trSalvar(); }),
+    it.apOn ? trSel('Feeder', it.ap, [0,1,2,3].map(n => [n, n ? String(n) : 'Tirar']), v => { it.ap = v; it.apOn = v > 0; trSalvar(); if (!it.apOn) trRender(); })
+            : el('button',{class:'chip', style:'flex:1;padding:9px;font-size:13px', text:'＋ Feeder', onclick:() => { it.ap = 1; it.apOn = true; trSalvar(); trRender(); }}));
+  const desc = el('div',{class:'chips', style:'gap:6px;margin-top:10px'}, el('span',{class:'mut', style:'align-self:center;margin-right:4px', text:'Descanso'}),
+    ...['30','45','60','90','120'].map(v => el('button',{class:'chip'+(it.desc === v+'s' ? ' on' : ''), style:'padding:6px 10px;font-size:13px', text:v+'s', onclick:() => { it.desc = v+'s'; trSalvar(); trRender(); }})));
+  return el('div',{class:'card pad', style:'margin-bottom:10px'},
+    el('div',{class:'row', style:'align-items:flex-start'},
+      el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:(idx+1)+'. '+trNome(it.ex)}),
+        el('div',{class:'mut', text: trGrupo(it.ex) + (TR_LADO.has(it.ex) ? ' · cada lado' : '') + (it.bi && next ? ' · Bi-set com o próximo' : '')})),
+      el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'↑', disabled: !mesmo(prev), onclick:() => mexe(-1)}),
+      el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'↓', disabled: !mesmo(next), onclick:() => mexe(1)}),
+      el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'✕', 'aria-label':'Remover', onclick:() => { b.itens.splice(idx, 1); trSalvar(); trRender(); }})),
+    el('div',{class:'chips', style:'gap:6px;margin-top:10px'},
+      trSemPrep(it.ex) ? null : toggle('uni', 'Unilateral'), toggle('tempo', 'Por tempo'), next ? toggle('bi', 'Bi-set com o próximo') : null),
+    linha, prep, desc,
+    el('input',{value:it.obs || '', placeholder:'Observação (opcional)', style:'margin-top:10px;padding:10px', oninput: e => { it.obs = e.target.value; trSalvar(); }}));
+}
+function trPicker(b, bloco){
+  TR.q = ''; TR.g = bloco === 'prep' ? 'Mobilidade' : 'Todos';
+  const grupos = ['Todos', ...new Set(TR_EX_SEED.map(e => e[2]))];
+  const lista = el('div'), chips = el('div',{class:'seg', style:'margin-top:10px'});
+  const desenha = () => {
+    chips.replaceChildren(...grupos.map(g => el('button',{class:'chip'+(g === TR.g ? ' on' : ''), text:g, onclick:() => { TR.g = g; desenha(); }})));
+    const q = trSemAc(TR.q);
+    const res = TR_EX_SEED.filter(e => !['hip-thrust','hip-thrust-unilateral'].includes(e[0])).filter(e => q ? trSemAc(e[1]).includes(q) : (TR.g === 'Todos' || e[2] === TR.g)); // buscando, procura em todos os grupos
+    lista.replaceChildren(...res.slice(0, 120).map(e => el('div',{class:'pick', style:'cursor:pointer', onclick:() => {
+      b.itens.push(trItem(e[0], bloco)); trOrdena(b); trSalvar(); trFechaSheet(); trRender(); toast(e[1]+' adicionado');
+    }}, el('div',{style:'flex:1'}, el('div',{text:e[1]}), el('div',{class:'mut', text:e[2]})), el('span',{class:'badge acc', text:'＋'}))));
+    if (!res.length) lista.append(el('div',{class:'mut', style:'padding:14px 0', text:'Nenhum exercício com esse nome.'}));
+  };
+  const busca = el('input',{placeholder:'Buscar exercício (sem precisar de acento)', oninput: e => { TR.q = e.target.value; desenha(); }});
+  trSheet(bloco === 'prep' ? 'Adicionar à Preparação' : 'Adicionar à Parte principal', el('div',{}, busca, chips, lista));
+  desenha();
+}
+// ---------- texto e imagem ----------
+function trPrescr(it){
+  const alvo = it.rmin === it.rmax ? String(it.rmin) : it.rmin+'–'+it.rmax;
+  const p = [];
+  if (it.aq) p.push(it.aq+' aquec.');
+  if (it.apOn && it.ap) p.push(it.ap+' feeder');
+  p.push(it.sr+' × '+alvo+(it.tempo ? ' s' : ' reps')+((TR_LADO.has(it.ex) || it.uni) ? ' cada lado' : ''));
+  if (it.desc) p.push('desc. '+it.desc);
+  return p.join(' · ');
+}
+function trTexto(P){
+  const out = ['*'+(P.nome || 'Planilha')+'*'+(P.aluna ? ' – '+P.aluna : '')];
+  for (const b of P.blocos){
+    out.push('', '*Treino '+b.letra+(b.nome ? ' – '+b.nome : '')+'*');
+    let atual = null, n = 0;
+    for (let i = 0; i < b.itens.length; i++){
+      const it = b.itens[i], sec = it.bloco === 'prep' ? 'Preparação' : 'Parte principal';
+      if (sec !== atual){ atual = sec; out.push('_'+sec+'_'); }
+      n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
+      out.push(n+'. '+trNome(it.ex)+(bi ? ' (bi-set)' : '')+': '+trPrescr(it)+(it.obs ? ' – '+it.obs : ''));
+    }
+  }
+  return out.join('\n');
+}
+function trQuebra(ctx, txt, max){
+  const ws = String(txt).split(' '), ls = []; let l = '';
+  for (const p of ws){ const t = l ? l+' '+p : p; if (ctx.measureText(t).width > max && l){ ls.push(l); l = p; } else l = t; }
+  if (l) ls.push(l); return ls;
+}
+async function trImagem(P, b){
+  try { await document.fonts.ready; } catch(e){}
+  const W = 1080, M = 64, cv = document.createElement('canvas'), ctx = cv.getContext('2d');
+  const linhas = [];
+  ctx.font = '600 34px Inter, sans-serif';
+  let atual = null, n = 0;
+  b.itens.forEach((it, i) => {
+    const sec = it.bloco === 'prep' ? 'PREPARAÇÃO' : 'PARTE PRINCIPAL';
+    if (sec !== atual){ atual = sec; linhas.push({sec}); }
+    n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
+    linhas.push({n, nome: trNome(it.ex)+(bi ? '  · bi-set' : ''), pr: trPrescr(it), obs: it.obs || ''});
+  });
+  ctx.font = '400 24px Inter, sans-serif';
+  const perLs = P.periodizacao ? String(P.periodizacao).split('\n').flatMap(t => trQuebra(ctx, t, W - 2*M - 40)) : [];
+  // altura
+  const medir = () => {
+    let h = 300 + (perLs.length ? 64 + perLs.length * 32 : 0);
+
+    for (const l of linhas){
+      if (l.sec){ h += 86; continue; }
+      ctx.font = '600 34px Inter, sans-serif'; h += trQuebra(ctx, l.n+'. '+l.nome, W - 2*M - 40).length * 44;
+      ctx.font = '400 28px Inter, sans-serif'; h += trQuebra(ctx, l.pr, W - 2*M - 40).length * 38;
+      if (l.obs) h += trQuebra(ctx, l.obs, W - 2*M - 40).length * 36;
+      h += 26;
+    }
+    return h + 90;
+  };
+  const H = medir(); cv.width = W; cv.height = H;
+  ctx.fillStyle = '#0b0a09'; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W, 0, 10, W, 0, 700); g.addColorStop(0, 'rgba(212,179,127,.35)'); g.addColorStop(1, 'rgba(212,179,127,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const logo = document.querySelector('header .monoimg');
+  if (logo && logo.complete){ const lh = 90, lw = logo.naturalWidth * lh / logo.naturalHeight; ctx.drawImage(logo, M, 52, lw, lh); }
+  ctx.fillStyle = '#d4b37f'; ctx.font = '700 30px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.fillText('RV CLUB', W - M, 110); ctx.textAlign = 'left';
+  ctx.fillStyle = '#f5efe6'; ctx.font = '700 56px "Cormorant Garamond", serif';
+  ctx.fillText('Treino '+b.letra+(b.nome ? ' · '+b.nome : ''), M, 214);
+  ctx.fillStyle = '#9a8f80'; ctx.font = '400 28px Inter, sans-serif';
+  ctx.fillText([P.aluna, P.nome].filter(Boolean).join(' · ') || ' ', M, 262);
+  let y = 300;
+  if (perLs.length){
+    const bh = 54 + perLs.length * 32;
+    ctx.strokeStyle = 'rgba(212,179,127,.6)'; ctx.lineWidth = 2; ctx.strokeRect(M, y, W - 2*M, bh);
+    ctx.fillStyle = '#d4b37f'; ctx.font = '700 20px Inter, sans-serif'; ctx.fillText('PERIODIZAÇÃO', M + 20, y + 34);
+    ctx.fillStyle = '#f5efe6'; ctx.font = '400 24px Inter, sans-serif';
+    perLs.forEach((s, k) => ctx.fillText(s, M + 20, y + 68 + k * 32));
+    y += bh + 10;
+  }
+  for (const l of linhas){
+    if (l.sec){ y += 30; ctx.fillStyle = '#d4b37f'; ctx.font = '700 26px Inter, sans-serif'; ctx.fillText(l.sec, M, y + 26); ctx.fillStyle = '#2c2720'; ctx.fillRect(M, y + 42, W - 2*M, 2); y += 56; continue; }
+    ctx.fillStyle = '#f5efe6'; ctx.font = '600 34px Inter, sans-serif';
+    for (const s of trQuebra(ctx, l.n+'. '+l.nome, W - 2*M - 40)){ y += 44; ctx.fillText(s, M, y - 8); }
+    ctx.fillStyle = '#ecd3a3'; ctx.font = '400 28px Inter, sans-serif';
+    for (const s of trQuebra(ctx, l.pr, W - 2*M - 40)){ y += 38; ctx.fillText(s, M + 34, y - 8); }
+    if (l.obs){ ctx.fillStyle = '#9a8f80'; ctx.font = 'italic 400 26px Inter, sans-serif'; for (const s of trQuebra(ctx, l.obs, W - 2*M - 40)){ y += 36; ctx.fillText(s, M + 34, y - 8); } }
+    y += 26;
+  }
+  ctx.fillStyle = '#9a8f80'; ctx.font = '400 22px Inter, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Bom treino! · RV Club', W/2, H - 40); ctx.textAlign = 'left';
+  return cv.toDataURL('image/png');
+}
+async function trImagens(P){
+  const blocos = P.blocos.filter(b => b.itens.length);
+  if (!blocos.length){ toast('Adicione exercícios antes de gerar a imagem.'); return; }
+  const corpo = el('div',{}, el('p',{class:'mut', style:'margin-top:0', text:'Gerando as imagens…'}));
+  trSheet('Imagens do treino', corpo);
+  const urls = []; for (const b of blocos) urls.push(await trImagem(P, b));
+  const nome = (P.aluna || 'treino').replace(/[^\wÀ-ú -]/g, '').trim() || 'treino';
+  const arquivos = await Promise.all(urls.map(async (u, i) => new File([await (await fetch(u)).blob()], nome+' - Treino '+blocos[i].letra+'.png', {type:'image/png'})));
+  const podeVarias = !!(navigator.canShare && navigator.canShare({files: arquivos}));
+  corpo.replaceChildren(
+    el('p',{class:'mut', style:'margin-top:0;line-height:1.45', text: podeVarias ? 'Toque em Enviar e escolha o WhatsApp da aluna. As imagens vão todas juntas.' : 'Este navegador não permite enviar direto. Toque e segure em cada imagem para salvar e depois mande pelo WhatsApp.'}),
+    podeVarias ? el('button',{class:'btn', text:'📤 Enviar '+(arquivos.length > 1 ? 'as '+arquivos.length+' imagens' : 'a imagem'), onclick: async () => {
+      try { await navigator.share({files: arquivos, title: P.nome || 'Treino'}); }
+      catch(e){ if (e && e.name !== 'AbortError') toast('Não deu para compartilhar agora. Tente de novo.'); }
+    }}) : null);
+  blocos.forEach((b, i) => corpo.append(el('div',{class:'mut', style:'margin:14px 0 6px', text:'Treino '+b.letra+(b.nome ? ' · '+b.nome : '')}),
+    el('img',{src:urls[i], alt:'Treino '+b.letra, style:'width:100%;border-radius:12px;display:block'})));
+}
+
+async function boot(){
+  const main = document.getElementById('main');
+  const timer = setTimeout(() => { if (!S.db) main.replaceChildren(el('div',{class:'empty'}, el('div',{class:'big', text:'📡'}), 'Não consegui conectar. Verifique a internet e abra de novo.')); }, 10000);
+  const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
+  clearTimeout(timer);
+  if (!db || !user){ main.replaceChildren(el('div',{class:'empty'}, el('div',{class:'big', text:'🔒'}), 'Entre com sua conta para montar os treinos.')); return; }
+  S.db = db; S.user = user;
+  try { S.me = await user.id(); } catch(e){ try { S.me = (await user.me()).id; } catch(_){} }
+  main.replaceChildren(treinosView());
+}
+boot().catch(e => { console.error(e); document.getElementById('main').replaceChildren(el('div',{class:'empty', text:'Algo deu errado ao abrir. Recarregue a página.'})); });
+})();
+</script>
+</body>
+</html>
