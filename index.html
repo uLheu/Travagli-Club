@@ -1171,7 +1171,16 @@ const PERIM = [['ombro','Ombro'],['peitoral','Peitoral'],['cintura','Cintura'],[
 const DOBRAS = [['tri','Tríceps'],['axi','Axilar'],['pei','Peitoral'],['esc','Escápula'],['abd','Abdômen'],['sup','Supra-ilíaca'],['cox','Perna']];
 const pv = (av, k) => { const p = av.perim || {}; const n = x => { const v = parseFloat(String(x ?? '').replace(',','.')); return isFinite(v) ? v : null; };
   if (p[k] != null && p[k] !== '') return n(p[k]); const d = n(p[k+'D']), e = n(p[k+'E']); return d != null && e != null ? (d+e)/2 : (d ?? e); };
+// fichas de personal salvas antes da mudança: o "vencimento" era a mensalidade (4 sem); o treino passa a 6 semanas
+function fichaN(f){ return f && f.tipo === 'Personal' && f.pag === undefined && f.inicio ? {...f, pag:f.fim || null, fim:addDays(f.inicio, 42)} : f; }
+function pagInfo(f){
+  f = fichaN(f);
+  if (!f || f.tipo !== 'Personal' || !f.pag) return null;
+  const left = diffDays(today(), f.pag);
+  return {left, lbl: left < 0 ? 'Mensalidade vencida há '+(-left)+(left===-1?' dia':' dias') : left === 0 ? 'Mensalidade vence hoje' : 'Mensalidade vence em '+left+(left===1?' dia':' dias'), cls: left < 0 ? 'dn' : left <= 5 ? 'warn' : 'mut'};
+}
 function planInfo(f){
+  f = fichaN(f);
   if (!f || !f.fim) return null;
   const t = today(); const left = diffDays(t, f.fim);
   const total = f.inicio ? Math.max(1, diffDays(f.inicio, f.fim)) : null;
@@ -1230,7 +1239,7 @@ function areaView(uid, f, avs){
       el('div',{class:'mut', text:'Seu acompanhamento com o Léo'}),
       el('div',{class:'row', style:'align-items:flex-end;margin-top:6px'},
         el('div',{}, el('div',{class:'big', style:'font-size:34px', text:f.tipo || 'Plano'}), f.freq ? el('div',{class:'mut', text:f.freq}) : null),
-        pi ? el('div',{style:'margin-left:auto;text-align:right'}, el('div',{class:'nm '+pi.cls, text:pi.lbl}), el('div',{class:'mut', text:(f.inicio?fmtDate(f.inicio)+' a ':'até ')+fmtDate(f.fim)})) : null),
+        pi ? el('div',{style:'margin-left:auto;text-align:right'}, el('div',{class:'nm '+pi.cls, text:pi.lbl}), el('div',{class:'mut', text:(f.inicio?fmtDate(f.inicio)+' a ':'até ')+fmtDate(fichaN(f).fim)})) : null),
       pi && pi.total ? el('div',{class:'bar'}, el('i',{style:'width:'+Math.round(pi.done/pi.total*100)+'%'})) : null));
   }
   const last = avs[avs.length-1], prev = avs[avs.length-2];
@@ -1276,14 +1285,14 @@ function alunosView(){
       el('button',{class:'btn ghost sm', style:'flex:1', text:'🔬 Acervo de artigos', onclick:() => go('acervo')})));
   const ids = [...S.members.keys()].filter(id => id !== S.me);
   if (!ids.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:'👥'}), 'Quando seus alunos entrarem no app, eles aparecem aqui.')); return wrap; }
-  const order = id => { const pi = planInfo(S.fichas.get(id)); return pi ? pi.left : 99999; };
+  const order = id => { const f = S.fichas.get(id); const pi = planInfo(f), pg = pagInfo(f); return Math.min(pi ? pi.left : 99999, pg ? pg.left : 99999); };
   ids.sort((a,b) => order(a) - order(b) || nick(a).localeCompare(nick(b)));
   const card = el('div',{class:'card'});
   for (const id of ids){
     const f = S.fichas.get(id) || {}; const pi = planInfo(f);
     card.append(el('div',{class:'rk', style:'cursor:pointer', onclick:() => openFicha(id)}, avatar(id),
       el('div',{style:'min-width:0'}, el('div',{class:'nm', text:nick(id)}), el('div',{class:'mut', text:(f.tipo || 'Sem plano')+(f.lastAv ? ' · aval. '+fmtDate(f.lastAv) : '')})),
-      el('div',{class:'pts'}, pi ? el('div',{class:'nm '+pi.cls, style:'font-size:13px', text:pi.lbl}) : el('div',{class:'mut', text:'—'}), el('div',{class:'mut', text:'🔥 '+streak(id)}))));
+      el('div',{class:'pts'}, pi ? el('div',{class:'nm '+pi.cls, style:'font-size:13px', text:'Treino: '+pi.lbl.replace(/^V/,'v')}) : el('div',{class:'mut', text:'—'}), (pg => pg ? el('div',{class:'nm '+pg.cls, style:'font-size:12px', text:'💰 '+pg.lbl}) : null)(pagInfo(f)), el('div',{class:'mut', text:'🔥 '+streak(id)}))));
   }
   wrap.append(card);
   return wrap;
@@ -1312,10 +1321,13 @@ function fichaView(){
   // plano
   let tipo = f.tipo || '';
   const tch = el('div',{class:'chips'});
-  const ini = el('input',{type:'date', value:f.inicio || ''}), fim = el('input',{type:'date', value:f.fim || ''});
+  const antigo = f.tipo === 'Personal' && f.pag === undefined && f.inicio; // ficha antiga: o vencimento era a mensalidade
+  const ini = el('input',{type:'date', value:f.inicio || ''}), fim = el('input',{type:'date', value:antigo ? addDays(f.inicio, 42) : (f.fim || '')});
+  const pag = el('input',{type:'date', value:antigo ? (f.fim || '') : (f.pag || '')});
+  const pagBox = el('div',{style:'margin-top:10px'}, el('label',{text:'Mensalidade vence em'}), pag);
   const freq = el('input',{value:f.freq || '', maxlength:40, placeholder:'Ex.: 3x por semana, em dupla'});
-  const autoFim = () => { if (ini.value && tipo) fim.value = addDays(ini.value, tipo === 'Consultoria' ? 42 : 28); };
-  const drawT = () => tch.replaceChildren(...['Personal','Consultoria'].map(t => el('button',{class:'chip'+(tipo===t?' on':''), text:t, onclick:() => { tipo = t; drawT(); autoFim(); }})));
+  const autoFim = () => { if (ini.value && tipo){ fim.value = addDays(ini.value, 42); pag.value = tipo === 'Personal' ? addDays(ini.value, 28) : ''; } };
+  const drawT = () => { tch.replaceChildren(...['Personal','Consultoria'].map(t => el('button',{class:'chip'+(tipo===t?' on':''), text:t, onclick:() => { tipo = t; drawT(); autoFim(); }}))); pagBox.style.display = tipo === 'Personal' ? '' : 'none'; };
   drawT(); ini.addEventListener('change', autoFim);
   const ta = (k, ph) => { const x = el('textarea',{rows:6, placeholder:ph}); x.value = f[k] || ''; return x; };
   const treino = ta('treino','Cole aqui o treino atual do aluno…'), dieta = ta('dieta','Cole aqui o plano alimentar…'), orient = ta('orient','Recados, metas, cuidados (ex.: evitar impacto no joelho)…');
@@ -1324,15 +1336,16 @@ function fichaView(){
     if (ini.value && fim.value && fim.value < ini.value) return toast('A data de vencimento está antes do início');
     save.disabled = true;
     const cur = S.fichas.get(id) || {};
-    const ok = await w(() => S.db.doc('fichas/'+id).set({...cur, tipo, freq:freq.value.trim(), inicio:ini.value || null, fim:fim.value || null, treino:treino.value.trim(), dieta:dieta.value.trim(), orient:orient.value.trim(), upd:Date.now()}), 'Ficha salva — o aluno já vê ✓');
+    const ok = await w(() => S.db.doc('fichas/'+id).set({...cur, tipo, freq:freq.value.trim(), inicio:ini.value || null, fim:fim.value || null, pag:tipo === 'Personal' ? (pag.value || null) : null, treino:treino.value.trim(), dieta:dieta.value.trim(), orient:orient.value.trim(), upd:Date.now()}), 'Ficha salva — o aluno já vê ✓');
     save.disabled = false;
   }});
   wrap.append(el('div',{class:'card pad'},
     el('div',{class:'nm', text:'Plano'}),
     el('label',{text:'Modalidade'}), tch,
     el('label',{text:'Frequência / detalhes'}), freq,
-    el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Início'}), ini), el('div',{style:'flex:1'}, el('label',{text:'Vencimento'}), fim)),
-    el('div',{class:'mut', style:'margin-top:6px', text:'O vencimento é calculado sozinho: personal 4 semanas, consultoria 6 semanas. Dá para ajustar.'})));
+    el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Início'}), ini), el('div',{style:'flex:1'}, el('label',{text:'Vencimento do treino'}), fim)),
+    pagBox,
+    el('div',{class:'mut', style:'margin-top:6px', text:'Calculado sozinho: o treino vence em 6 semanas (personal e consultoria); a mensalidade do personal, em 4 semanas. Dá para ajustar.'})));
   // treinos montados (caderno do aluno), em ordem A, B, C...
   const trs = comLetra(S.fichaTreinos || []).sort(byNome);
   wrap.append(el('div',{class:'card pad'}, el('div',{class:'nm', text:'🏋️ Treinos no caderno do aluno'}),
