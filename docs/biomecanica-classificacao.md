@@ -59,3 +59,8 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 2. Se for só uma: uniarticular. Se for duas ou mais: multiarticular.
 3. Conferir na tabela acima se existe um exercício parecido.
 4. Se houver dúvida, procurar uma referência antes de definir.
+
+## Nomes no catálogo (29/11/2026)
+
+- O Léo pediu para não usar "hip thrust" nos treinos. Na lista de escolha ficam: **Elevação pélvica na máquina**, **Elevação pélvica no solo** e **Ponte no solo**. Todas seguem como multiarticulares, pelo mesmo motivo do hip thrust (quadril e joelho se movem e recebem carga).
+- "Hip thrust" e "Hip thrust unilateral" saíram da lista de escolha, mas continuam com nome nos treinos antigos.

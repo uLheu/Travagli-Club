@@ -1715,7 +1715,7 @@ const SPLITS = {
   'Legs':   ['agachamento-hack','leg-press-45','cadeira-extensora','mesa-flexora','stiff-halter','cadeira-abdutora','panturrilha-em-pe','panturrilha-sentado'],
   'Upper':  ['supino-inclinado-halter','puxada-frente','desenvolvimento-halter','remada-hammer-neutra','elevacao-lateral-cabo','crucifixo-inverso-cruzado','triceps-corda','rosca-direta-halter'],
   'Lower':  ['agachamento-hack','leg-press-45','stiff-halter','cadeira-extensora','mesa-flexora','cadeira-abdutora','panturrilha-em-pe','abdominal-maquina'],
-  'Glutes': ['hip-thrust','stiff-halter','avanco-bulgaro','agachamento-sumo-maquina','elevacao-pelvica','gluteo-polia','cadeira-abdutora','mesa-flexora'],
+  'Glutes': ['hip-thrust-maquina','stiff-halter','avanco-bulgaro','agachamento-sumo-maquina','elevacao-pelvica','gluteo-polia','cadeira-abdutora','mesa-flexora'],
   'Quads':  ['agachamento-hack','leg-press-45','agachamento-smith','avanco-bulgaro','cadeira-extensora','leg-press-horizontal','afundo-halter','panturrilha-em-pe']
 };
 // Exercícios uniarticulares/monoarticulares: 3 séries válidas, sem aquecimento e sem aproximação (feeder).
@@ -2102,7 +2102,7 @@ const EX_SEED = [
  ['afundo-halter','Afundo (halter)','Pernas'],['passada','Passada','Pernas'],['avanco-bulgaro','Búlgaro com halteres','Pernas'],['avanco-bulgaro-smith','Búlgaro no Smith','Pernas'],
  ['panturrilha-em-pe','Panturrilha em pé','Pernas'],['panturrilha-sentado','Panturrilha sentado','Pernas'],
  ['cadeira-abdutora','Cadeira abdutora','Glúteos'],['cadeira-adutora','Cadeira adutora','Glúteos'],['abducao-cabo','Abdução no cabo','Glúteos'],['extensao-quadril','Extensão de quadril','Glúteos'],['extensao-quadril-cross','Extensão de quadril cruzada no crossover','Glúteos'],
- ['elevacao-pelvica','Elevação pélvica','Glúteos'],['hip-thrust','Hip thrust','Glúteos'],
+ ['elevacao-pelvica','Elevação pélvica no solo','Glúteos'],['ponte-solo','Ponte no solo','Glúteos'],['hip-thrust','Hip thrust','Glúteos'],
  ['gluteo-polia','Glúteo no cabo (coice)','Glúteos'],
  ['desenvolvimento-halter','Desenvolvimento (halter)','Ombros'],['desenvolvimento-barra','Desenvolvimento (barra)','Ombros'],
  ['desenvolvimento-maquina','Desenvolvimento articulado (máquina)','Ombros'],['desenvolvimento-smith','Desenvolvimento no Smith','Ombros'],
@@ -2229,7 +2229,7 @@ const EX_SEED = [
 ['cadeira-extensora-unilateral','Cadeira extensora unilateral','Pernas'],
 ['nordic','Flexão nórdica (Nordic)','Pernas'],
 ['panturrilha-leg-press','Panturrilha no leg press','Pernas'],
-['hip-thrust-maquina','Hip thrust na máquina','Glúteos'],
+['hip-thrust-maquina','Elevação pélvica na máquina','Glúteos'],
 ['hip-thrust-unilateral','Hip thrust unilateral','Glúteos'],
 ['ponte-unilateral','Ponte unilateral','Glúteos'],
 ['abducao-elastico','Abdução de quadril com elástico','Glúteos'],
@@ -2252,6 +2252,9 @@ const EX_SEED = [
 ['hollow-hold','Hollow hold','Abdômen']
 ];
 const exAll = () => [...EX_SEED, ...(S.exCustom || []).map(c => [c.id, c.nome, c.grupo || 'Outro'])];
+// saíram da lista de escolha, mas continuam com nome nos treinos antigos
+const EX_OCULTOS = new Set(['hip-thrust','hip-thrust-unilateral']);
+const exEscolha = () => exAll().filter(e => !EX_OCULTOS.has(e[0]));
 const exNome = id => { const e = exAll().find(x => x[0] === id); return e ? e[1] : id; };
 function lastOf(exId){
   for (const s of (S.sessoes || [])){
@@ -2666,7 +2669,7 @@ function pickerView(){
     const q = (S.pickQ || '').trim();
     const termo = q.toLowerCase();
     const curG = S.pickG || 'Todos';
-    const arr = exAll().filter(e => (curG === 'Todos' || e[2] === curG) && (!termo || semAcento(e[1]).includes(semAcento(termo))));
+    const arr = exEscolha().filter(e => (curG === 'Todos' || e[2] === curG) && (!termo || semAcento(e[1]).includes(semAcento(termo))));
     res.replaceChildren(
       ...arr.slice(0, 100).map(e => el('button',{class:'pick-item', onclick:() => addEx(e[0])},
         el('span',{class:'dot'}), el('span',{text:e[1], style:'flex:1;min-width:0'}), el('span',{class:'grp', text:e[2]}))),
