@@ -715,21 +715,63 @@ async function trImagem(P, b){
   ctx.fillText('Bom treino! · RV Club', W/2, H - 40); ctx.textAlign = 'left';
   return cv.toDataURL('image/png');
 }
+// PDF simples feito à mão: uma página por treino, cada uma com a imagem do treino (JPEG)
+async function trPdf(urls){
+  const enc = new TextEncoder(), partes = [], offs = [];
+  let tam = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; partes.push(b); tam += b.length; };
+  const jpgs = [];
+  for (const u of urls){
+    const img = await new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = u; });
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.fillStyle = '#0b0a09'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
+    const b64 = c.toDataURL('image/jpeg', 0.88).split(',')[1];
+    const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+    jpgs.push({w: img.width, h: img.height, bytes});
+  }
+  const n = jpgs.length, obj = id => { offs[id] = tam; };
+  add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+  // 1 catálogo, 2 páginas, depois para cada página: página, conteúdo, imagem
+  obj(1); add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  const kids = jpgs.map((_, i) => (3 + i*3)+' 0 R').join(' ');
+  obj(2); add('2 0 obj\n<< /Type /Pages /Kids ['+kids+'] /Count '+n+' >>\nendobj\n');
+  jpgs.forEach((j, i) => {
+    const pg = 3 + i*3, ct = pg + 1, im = pg + 2;
+    const W = 595, H = Math.round(595 * j.h / j.w);
+    obj(pg); add(pg+' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /Im'+i+' '+im+' 0 R >> >> /Contents '+ct+' 0 R >>\nendobj\n');
+    const cs = 'q '+W+' 0 0 '+H+' 0 0 cm /Im'+i+' Do Q';
+    obj(ct); add(ct+' 0 obj\n<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream\nendobj\n');
+    obj(im); add(im+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+j.w+' /Height '+j.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+j.bytes.length+' >>\nstream\n');
+    add(j.bytes); add('\nendstream\nendobj\n');
+  });
+  const total = 3 + n*3, xref = tam;
+  let t = 'xref\n0 '+total+'\n0000000000 65535 f \n';
+  for (let k = 1; k < total; k++) t += String(offs[k]).padStart(10, '0')+' 00000 n \n';
+  add(t + 'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(partes, {type:'application/pdf'});
+}
+function trBaixar(blob, nome){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
 async function trImagens(P){
   const blocos = P.blocos.filter(b => b.itens.length);
   if (!blocos.length){ toast('Adicione exercícios antes de gerar a imagem.'); return; }
   const corpo = el('div',{}, el('p',{class:'mut', style:'margin-top:0', text:'Gerando as imagens…'}));
-  trSheet('Imagens do treino', corpo);
+  trSheet('Enviar o treino', corpo);
   const urls = []; for (const b of blocos) urls.push(await trImagem(P, b));
   const nome = (P.aluna || 'treino').replace(/[^\wÀ-ú -]/g, '').trim() || 'treino';
-  const arquivos = await Promise.all(urls.map(async (u, i) => new File([await (await fetch(u)).blob()], nome+' - Treino '+blocos[i].letra+'.png', {type:'image/png'})));
-  const podeVarias = !!(navigator.canShare && navigator.canShare({files: arquivos}));
+  const pngs = await Promise.all(urls.map(async (u, i) => new File([await (await fetch(u)).blob()], nome+' - Treino '+blocos[i].letra+'.png', {type:'image/png'})));
+  const pdfBlob = await trPdf(urls);
+  const pdf = new File([pdfBlob], nome+' - Treinos.pdf', {type:'application/pdf'});
+  const pode = arr => !!(navigator.canShare && navigator.canShare({files: arr}));
+  const enviar = async arr => { try { await navigator.share({files: arr, title: P.nome || 'Treino'}); } catch(e){ if (e && e.name !== 'AbortError') toast('Não deu para compartilhar agora. Tente de novo.'); } };
   corpo.replaceChildren(
-    el('p',{class:'mut', style:'margin-top:0;line-height:1.45', text: podeVarias ? 'Toque em Enviar e escolha o WhatsApp da aluna. As imagens vão todas juntas.' : 'Este navegador não permite enviar direto. Toque e segure em cada imagem para salvar e depois mande pelo WhatsApp.'}),
-    podeVarias ? el('button',{class:'btn', text:'📤 Enviar '+(arquivos.length > 1 ? 'as '+arquivos.length+' imagens' : 'a imagem'), onclick: async () => {
-      try { await navigator.share({files: arquivos, title: P.nome || 'Treino'}); }
-      catch(e){ if (e && e.name !== 'AbortError') toast('Não deu para compartilhar agora. Tente de novo.'); }
-    }}) : null);
+    el('p',{class:'mut', style:'margin-top:0;line-height:1.45', text:'PDF: um arquivo só, com uma página por treino. Imagens: uma foto por treino.'}),
+    pode([pdf]) ? el('button',{class:'btn', text:'📤 Enviar PDF', onclick:() => enviar([pdf])}) : null,
+    el('button',{class:'btn ghost', style:'margin-top:8px', text:'⬇ Baixar PDF', onclick:() => trBaixar(pdfBlob, pdf.name)}),
+    pode(pngs) ? el('button',{class:'btn ghost', style:'margin-top:8px', text:'📤 Enviar as '+pngs.length+' imagens', onclick:() => enviar(pngs)}) : null,
+    el('button',{class:'btn ghost', style:'margin-top:8px', text:'⬇ Baixar as '+pngs.length+' imagens', onclick: async () => { for (const f of pngs){ trBaixar(f, f.name); await new Promise(r => setTimeout(r, 400)); } }}));
   blocos.forEach((b, i) => corpo.append(el('div',{class:'mut', style:'margin:14px 0 6px', text:'Treino '+b.letra+(b.nome ? ' · '+b.nome : '')}),
     el('img',{src:urls[i], alt:'Treino '+b.letra, style:'width:100%;border-radius:12px;display:block'})));
 }
