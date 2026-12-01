@@ -64,3 +64,8 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 
 - O Léo pediu para não usar "hip thrust" nos treinos. Na lista de escolha ficam: **Elevação pélvica na máquina**, **Elevação pélvica no solo** e **Ponte no solo**. Todas seguem como multiarticulares, pelo mesmo motivo do hip thrust (quadril e joelho se movem e recebem carga).
 - "Hip thrust" e "Hip thrust unilateral" saíram da lista de escolha, mas continuam com nome nos treinos antigos.
+
+
+## 30/11/2026
+
+- **Rosca femoral:** uniarticular. É uma flexão de joelho, igual à mesa e à cadeira flexora: o isquiotibial cruza o quadril, mas o movimento acontece só no joelho.
