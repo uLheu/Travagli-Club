@@ -2002,7 +2002,8 @@ function coachView(){
 }
 // cópia na biblioteca, na pasta com o nome do aluno (o mesmo treino reenviado só atualiza a cópia)
 function libDoAluno(uid, docId, t){
-  return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({nome:rotulo(t), pasta:nick(uid), ts:Date.now(), itens:treinoItens(t.itens)});
+  // entra como uma planilha (um cartão por aluno, com os blocos A, B, C...), igual às planilhas da biblioteca
+  return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({nome:t.nome || 'Treino', letra:t.letra || null, plano:'al-'+uid, planoNome:'Treinos de '+nick(uid), pasta:nick(uid), ts:Date.now(), itens:treinoItens(t.itens)});
 }
 async function copiarParaBiblio(uid, trs){
   if (!trs.length) return;
