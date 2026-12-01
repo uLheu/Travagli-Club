@@ -146,6 +146,13 @@
   .pick input{width:22px;height:22px;accent-color:var(--acc);flex:none}
   .pick-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:9px 16px;margin-bottom:6px;color:var(--tx);font-weight:600;font-size:14px}
   .pick-item .grp{margin-left:auto;font-size:10px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase;font-weight:600;white-space:nowrap}
+  .tipo-tabs{display:flex;gap:6px;margin:0 0 12px}
+  .tipo-tabs button{flex:1;padding:9px 4px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .tipo-tabs button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .hx-tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--card2);border:1px solid var(--line);white-space:nowrap}
+  .hx-it{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+  .cx-graf{display:flex;gap:2px;align-items:flex-end;height:40px;margin:10px 0 4px}
+  .cx-graf i{display:block;border-radius:3px;min-width:2px}
   .pick-item .ver-ex{flex:none;font-size:15px;padding:2px 2px 2px 8px;margin-right:-6px;cursor:pointer;line-height:1}
   .pick-item .dot{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:none;box-shadow:0 0 8px var(--acc)}
   .dragh{touch-action:none;cursor:grab;background:none;border:0;color:var(--mut);font-size:20px;padding:0 6px 0 0;line-height:1}
@@ -399,9 +406,9 @@ const hm = ts => new Date(ts).toTimeString().slice(0,5);
 const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const byNome = (a,b) => (a.letra||'Z').localeCompare(b.letra||'Z') || (a.nome||'').localeCompare(b.nome||'', 'pt-BR', {numeric:true});
 // letra fixa do treino (A, B, C...): não muda quando o nome muda
-const proximaLetra = () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[(S.fichaTreinos||[]).length] || '';
+const proximaLetra = () => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[(S.fichaTreinos||[]).filter(t => !t.tipo || t.tipo === 'musc').length] || '';
 // treinos antigos (sem letra) recebem a letra pela ordem de envio: o primeiro é A, depois B...
-const comLetra = arr => [...arr].sort((a,b) => (a.ts||0) - (b.ts||0)).map((t,i) => ({...t, letra: t.letra || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] || ''}));
+const comLetra = arr => { let i = 0; return [...arr].sort((a,b) => (a.ts||0) - (b.ts||0)).map(t => (t.tipo && t.tipo !== 'musc') ? t : ({...t, letra: t.letra || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] || '', _i: i++})).map(({_i, ...t}) => t); };
 const rotulo = t => (t.letra ? '('+t.letra+') ' : '') + (t.nome || 'Treino');
 const actLabel = k => actsOf(k).map(a => actIcon(a)+' '+a).join(' + ') + (k.min ? ' · '+k.min+' min' : '') + (k.km ? ' · '+k.km+' km' : '') + (k.ch ? ' · 🏆' : '');
 const ICON = {
@@ -530,7 +537,7 @@ async function render(){
     main.replaceChildren(onboarding());
     return;
   }
-  $('#nav').style.display = 'flex'; $('#plusBtn').style.display = ['ficha','plan','coach','biblio','logbook','logsess','logpick','progresso','acervo'].includes(S.tab) ? 'none' : 'flex';
+  $('#nav').style.display = 'flex'; $('#plusBtn').style.display = ['ficha','plan','coach','biblio','logbook','logsess','logpick','progresso','acervo','hxedit','cxedit','tlog'].includes(S.tab) ? 'none' : 'flex';
   $('#meBtn').replaceChildren(avatar(S.me));
   const ids = [...S.members.keys()];
   try { S.profiles = await S.user.profiles(ids); } catch(e){}
@@ -559,6 +566,9 @@ function montarView(main){
   else if (S.tab === 'plan') view = planView();
   else if (S.tab === 'coach') view = coachView();
   else if (S.tab === 'biblio') view = biblioView();
+  else if (S.tab === 'hxedit') view = hxEditView();
+  else if (S.tab === 'cxedit') view = cxEditView();
+  else if (S.tab === 'tlog') view = tLogView();
   else if (S.tab === 'progresso') view = progressView();
   else if (S.tab === 'acervo') view = acervoView();
   else if (S.tab === 'user') view = userView(S.viewUser);
@@ -749,7 +759,7 @@ function fmtCrono(ms){
 setInterval(() => { const t = document.getElementById('tcTimer'); if (t && S.draft && S.draft.inicio) t.textContent = fmtCrono(Date.now() - S.draft.inicio); }, 1000);
 // segue a ordem A, B, C…: depois do último treino feito vem o seguinte; sem histórico, começa no A
 function proximoTreino(){
-  const lista = (S.assignedList || []).filter(t => (t.itens || []).length);
+  const lista = (S.assignedList || []).filter(t => isMusc(t) && (t.itens || []).length);
   if (!lista.length) return null;
   const ult = (S.sessoes || []).find(s => s.treinoId || s.nome);
   if (!ult) return lista[0];
@@ -1220,18 +1230,10 @@ function areaView(uid, f, avs){
   const isMe = uid === S.me;
   if (isMe){
     wrap.append(el('h2',{text:'Meu plano'}));
-    // treino montado pelo Léo aparece direto aqui; sem treino, mantém o botão do logbook
-    const lista = (S.assignedList || []).filter(t => (t.itens || []).length);
-    if (lista.length){
-      for (const t of lista){
-        const n = t.itens.length;
-        wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px;cursor:pointer', onclick:() => beginLog(t)},
-          el('div',{class:'nm', text:'📋 '+rotulo(t)}),
-          el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:n+(n===1?' exercício':' exercícios')}),
-          el('div',{class:'btn', style:'width:100%;margin-top:12px;text-align:center', text:'▶ Registrar treino de hoje'})));
-      }
-      wrap.append(el('button',{class:'link', style:'display:block;margin:0 0 14px;color:var(--mut);font-size:13px', text:'📓 Ver histórico (séries e cargas)', onclick:() => go('logbook')}));
-    } else wrap.append(el('button',{class:'btn', style:'margin:0 0 14px', text:'📓 Meu logbook (séries e cargas)', onclick:() => go('logbook')}));
+    // treinos montados pelo Léo, separados em Musculação, Hyrox e Cardio
+    const lista = (S.assignedList || []).filter(t => !isMusc(t) || (t.itens || []).length);
+    treinosAluno(wrap, lista, S.sessoes);
+    wrap.append(el('button',{class:'link', style:'display:block;margin:0 0 14px;color:var(--mut);font-size:13px', text:'📓 Ver histórico (séries e cargas)', onclick:() => go('logbook')}));
   }
   const pi = planInfo(f);
   // plano
@@ -1351,11 +1353,15 @@ function fichaView(){
   const trs = comLetra(S.fichaTreinos || []).sort(byNome);
   wrap.append(el('div',{class:'card pad'}, el('div',{class:'nm', text:'🏋️ Treinos no caderno do aluno'}),
     trs.length ? el('div',{}, ...trs.map(t => el('div',{class:'row', style:'margin-top:10px;align-items:center'},
-        el('div',{style:'flex:1'}, el('div',{class:'nm', text:rotulo(t)}), el('div',{class:'mut', style:'font-size:12px', text:(t.itens||[]).length+' exercícios · enviado '+fmtDate(dstr(new Date(t.ts)))})),
-        el('button',{class:'btn ghost sm', text:'Editar', onclick:() => openPlan(id)}))))
+        el('div',{style:'flex:1'}, el('div',{class:'nm', text:TIPO_INFO[tipoT(t)][0]+' '+rotuloT(t)}), el('div',{class:'mut', style:'font-size:12px', text:(isMusc(t) ? (t.itens||[]).length+' exercícios' : tipoT(t) === 'hyrox' ? (t.blocos||[]).length+((t.blocos||[]).length === 1 ? ' bloco' : ' blocos') : (t.trechos||[]).length+' trechos')+' · enviado '+fmtDate(dstr(new Date(t.ts)))})),
+        el('button',{class:'btn ghost sm', text:'Editar', onclick:() => isMusc(t) ? openPlan(id) : tipoT(t) === 'hyrox' ? openHx(id, t) : openCx(id, t)}),
+        isMusc(t) ? null : el('button',{class:'link', style:'color:var(--mut);font-size:13px;margin-left:10px', text:'tirar', onclick:() => confirmSheet('Tirar "'+(t.nome || 'Treino')+'" do aluno?', 'Some do caderno do aluno. A cópia na biblioteca continua.', () => w(() => S.db.doc('treinos/'+id+'/'+t.id).delete(), 'Treino tirado'))}))))
       : el('div',{class:'mut', style:'margin-top:6px', text:'Nenhum treino enviado ainda.'}),
     el('div',{class:'row', style:'gap:8px;margin-top:12px'},
       el('button',{class:'btn sm', style:'flex:1', text:'＋ Nova planilha', onclick:() => openPlan(id)}),
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Hyrox', onclick:() => openHx(id, null)}),
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Cardio', onclick:() => openCx(id, null)})),
+    el('div',{class:'row', style:'gap:8px;margin-top:8px'},
       el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }})),
     trs.length ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'📚 Copiar estes treinos para a biblioteca', onclick:() => copiarParaBiblio(id, trs)}) : null));
   // avaliações
@@ -1774,7 +1780,7 @@ function openPlan(uid, grupo){
     const blocos = grupo ? grupo.slice().sort((x,y) => (x.letra||'Z').localeCompare(y.letra||'Z')).map(t => ({docId:t.id, letra:t.letra||'', nome:t.nome||'', itens:treinoItens(t.itens)})) : [];
     S.plan = {lib:true, planoId: grupo ? grupo[0].plano : newId(), nome: grupo ? (grupo[0].planoNome || '') : '', pasta: grupo ? (grupo[0].pasta || '') : '', blocos, removed:[]};
   } else {
-    const blocos = comLetra(S.fichaTreinos || []).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', itens:treinoItens(t.itens)}));
+    const blocos = comLetra((S.fichaTreinos || []).filter(isMusc)).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', itens:treinoItens(t.itens)}));
     S.plan = {uid, blocos, removed:[]};
   }
   S.planBlock = null; S.planPick = false; S.coachFor = uid || null;
@@ -2002,6 +2008,7 @@ function coachView(){
 }
 // cópia na biblioteca, na pasta com o nome do aluno (o mesmo treino reenviado só atualiza a cópia)
 function libDoAluno(uid, docId, t){
+  if (!isMusc(t)){ const {id:_id, ...tt} = t; return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({...tt, pasta:nick(uid), ts:Date.now()}); }
   // entra como uma planilha (um cartão por aluno, com os blocos A, B, C...), igual às planilhas da biblioteca
   return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({nome:t.nome || 'Treino', letra:t.letra || null, plano:'al-'+uid, planoNome:'Treinos de '+nick(uid), pasta:nick(uid), ts:Date.now(), itens:treinoItens(t.itens)});
 }
@@ -2044,6 +2051,370 @@ function startLogFromAssigned(tr){
   })};
   saveDraft(); go('logsess'); { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); }
 }
+// ---------- Hyrox e Cardio (treinos além da musculação) ----------
+const tipoT = t => (t && t.tipo) || 'musc';
+const isMusc = t => tipoT(t) === 'musc';
+const TIPO_INFO = {musc:['🏋️','Musculação'], hyrox:['🔥','Hyrox'], cardio:['🏃','Cardio']};
+const rotuloT = t => isMusc(t) ? rotulo(t) : TIPO_INFO[tipoT(t)][1]+' · '+(t.nome || 'Treino');
+// estações e exercícios do Hyrox: [id, nome, unidade, quantidade de prova, chave da carga]
+const HX_EST = [
+  ['corrida','Corrida','m',1000], ['skierg','SkiErg','m',1000], ['sled-push','Sled push','m',50,'push'], ['sled-pull','Sled pull','m',50,'pull'],
+  ['bbj','Burpee broad jump','m',80], ['remo','Remo','m',1000], ['farmers','Farmer’s carry','m',200,'farm'], ['lunges','Sandbag lunges','m',100,'sand'],
+  ['wall-balls','Wall balls','reps',100,'wb'],
+  ['bike','Bike (assault/echo)','cal',20], ['burpee','Burpee','reps',10], ['kb-swing','Kettlebell swing','reps',20], ['box-jump','Box jump','reps',10],
+  ['thruster','Thruster','reps',10], ['afundo','Afundo caminhando','m',50], ['descanso','Descanso','s',60], ['outro','Outro (escrever)','reps',10]
+];
+const HX_OFICIAL = ['skierg','sled-push','sled-pull','bbj','remo','farmers','lunges','wall-balls'];
+// cargas da prova (temporada 25/26); trenó com o peso dele incluído
+const HX_DIV = {
+  'Women Open': {push:'102', pull:'78', farm:'2×16', sand:'10', wb:'4'},
+  'Women Pro':  {push:'152', pull:'103', farm:'2×24', sand:'20', wb:'6'},
+  'Men Open':   {push:'152', pull:'103', farm:'2×24', sand:'20', wb:'6'},
+  'Men Pro':    {push:'202', pull:'153', farm:'2×32', sand:'30', wb:'9'}
+};
+const HX_ICON = {corrida:'🏃', skierg:'⛷️', 'sled-push':'🛷', 'sled-pull':'🛷', bbj:'🐸', remo:'🚣', farmers:'🧳', lunges:'🎒', 'wall-balls':'🏐', bike:'🚴', descanso:'⏸'};
+const HX_FMT = [['rounds','Rounds por tempo'],['tempo','Por tempo'],['emom','EMOM'],['amrap','AMRAP'],['inter','Intervalado'],['sim','Simulado oficial']];
+const hxEst = id => HX_EST.find(e => e[0] === id) || ['outro','Outro','reps',10];
+const hxKg = (id, div) => { const k = hxEst(id)[4]; return k && HX_DIV[div] ? HX_DIV[div][k] : ''; };
+const hxUn = u => ({m:' m', reps:'', cal:' cal', s:' s', min:' min'})[u] ?? '';
+const numBR = v => fmt(+v, +v % 1 ? (+v*10 % 1 ? 2 : 1) : 0);
+const hxQtd = it => (it.u === 'm' && +it.q >= 1000 && +it.q % 100 === 0) ? fmt(+it.q/1000, +it.q % 1000 ? 1 : 0)+' km' : numBR(it.q)+hxUn(it.u)+' ';
+const hxItTxt = it => {
+  const nome = it.e === 'outro' ? (it.txt || 'Exercício') : hxEst(it.e)[1];
+  const q = it.u === 'reps' ? numBR(it.q)+' '+nome.toLowerCase() : hxQtd(it).trim()+' · '+nome;
+  return q + (it.kg ? ' · '+it.kg+' kg' : '');
+};
+const hxFmtTxt = b => ({rounds:(b.n || 1)+' rounds por tempo', tempo:'Por tempo', emom:'EMOM '+(b.min || 10)+' min', amrap:'AMRAP '+(b.min || 10)+' min',
+  inter:(b.n || 1)+'× '+(b.trab || 40)+'s trabalho / '+(b.desc || 20)+'s descanso', sim:'Simulado '+(b.pct || 100)+'% · por tempo'})[b.fmt] || '';
+// resultado que o aluno anota em cada bloco
+const hxResTipo = b => b.fmt === 'amrap' ? 'amrap' : b.fmt === 'emom' ? 'emom' : 'tempo';
+function hxSimulado(div, pct){
+  const f = pct/100, r5 = v => Math.max(5, Math.round(v*f/5)*5);
+  const itens = [];
+  for (const e of HX_OFICIAL){
+    itens.push({e:'corrida', q:r5(1000), u:'m', kg:''});
+    const est = hxEst(e);
+    itens.push({e, q: est[2] === 'reps' ? Math.max(1, Math.round(est[3]*f)) : r5(est[3]), u:est[2], kg:hxKg(e, div)});
+  }
+  return {fmt:'sim', pct, itens};
+}
+
+// zonas de corrida (pace de referência quando o professor não define pace)
+const CX_Z = {1:['Z1','muito leve',420], 2:['Z2','conversando',375], 3:['Z3','moderado',330], 4:['Z4','forte',300], 5:['Z5','tiro',270]};
+const CX_K = [['aquec','Aquecimento'],['cont','Contínuo'],['tiro','Tiros'],['desaq','Desaquecimento']];
+const CX_MOD = ['Corrida','Caminhada','Bike','Remo','Esteira'];
+const paceSeg = p => { const m = String(p || '').match(/^(\d{1,2})[:'](\d{2})$/); return m ? +m[1]*60 + +m[2] : 0; };
+const fmtPace = s => s ? Math.floor(s/60)+':'+pad(Math.round(s%60) === 60 ? 0 : Math.round(s%60))+'/km' : '—';
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return h ? h+'h'+pad(m) : m+':'+pad(x); };
+const durSeg = t => { const p = String(t || '').trim().split(':').map(Number); if (p.some(isNaN) || !p.length || !String(t).trim()) return 0; return p.length === 3 ? p[0]*3600+p[1]*60+p[2] : p.length === 2 ? p[0]*60+p[1] : p[0]*60; };
+const cxPace = tr => paceSeg(tr.pace) || CX_Z[tr.z || 2][2];
+// duração (s) e distância (km) estimadas de um trecho
+function cxCalc(tr){
+  const pace = cxPace(tr), rep = tr.k === 'tiro' ? Math.max(1, +tr.rep || 1) : 1;
+  const um = tr.m === 'min' ? +tr.v*60 : (tr.m === 'km' ? +tr.v*pace : +tr.v/1000*pace);
+  const km1 = tr.m === 'min' ? +tr.v*60/pace : (tr.m === 'km' ? +tr.v : +tr.v/1000);
+  let rs = 0, rk = 0;
+  if (tr.k === 'tiro' && rep > 1){ const rp = CX_Z[1][2]; const r1 = tr.rm === 'm' ? +tr.rv/1000*rp : +tr.rv*60; rs = r1*(rep-1); rk = tr.rparado ? 0 : r1/rp*(rep-1); }
+  return {seg:(um || 0)*rep + rs, km:(km1 || 0)*rep + rk};
+}
+const cxTot = t => (t.trechos || []).reduce((a, tr) => { const c = cxCalc(tr); return {seg:a.seg+c.seg, km:a.km+c.km}; }, {seg:0, km:0});
+const cxValTxt = tr => tr.m === 'min' ? numBR(tr.v)+' min' : tr.m === 'km' ? numBR(tr.v)+' km' : numBR(tr.v)+' m';
+const cxAlvoTxt = tr => tr.pace ? 'a '+tr.pace+'/km' : CX_Z[tr.z || 2][0]+' ('+CX_Z[tr.z || 2][1]+')';
+function cxTrTxt(tr){
+  if (tr.k === 'tiro') return (tr.rep || 1)+'× '+cxValTxt(tr)+' '+cxAlvoTxt(tr)+(+tr.rep > 1 ? ' · '+(tr.rm === 'm' ? numBR(tr.rv)+' m' : numBR(tr.rv)+' min')+(tr.rparado ? ' parado' : ' trote') : '');
+  return cxValTxt(tr)+' · '+cxAlvoTxt(tr);
+}
+// gráfico do treino: largura = tempo, altura = intensidade
+function cxGrafico(t){
+  const box = el('div',{class:'cx-graf'});
+  const seg = (dur, z, rec) => box.append(el('i',{style:'flex:'+Math.max(dur, 20)+';height:'+(rec ? 8 : 6 + z*6)+'px;background:'+(rec ? 'var(--line)' : z >= 4 ? '#e5484d' : z === 3 ? '#f5a524' : '#30a46c')}));
+  for (const tr of (t.trechos || [])){
+    const z = paceSeg(tr.pace) ? (paceSeg(tr.pace) <= 285 ? 5 : paceSeg(tr.pace) <= 315 ? 4 : paceSeg(tr.pace) <= 350 ? 3 : 2) : (+tr.z || 2);
+    if (tr.k === 'tiro'){
+      const one = cxCalc({...tr, rep:1}).seg, rep = Math.max(1, +tr.rep || 1), rp = CX_Z[1][2], r1 = tr.rm === 'm' ? +tr.rv/1000*rp : +tr.rv*60;
+      for (let k = 0; k < rep; k++){ seg(one, z); if (k < rep-1) seg(r1, 1, true); }
+    } else seg(cxCalc(tr).seg, z);
+  }
+  return box;
+}
+const novoTrecho = k => k === 'tiro' ? {k, rep:6, m:'m', v:400, z:4, pace:'', rm:'min', rv:1.5} : k === 'cont' ? {k, m:'min', v:30, z:2, pace:''} : {k, m:'min', v:10, z:k === 'aquec' ? 2 : 1, pace:''};
+
+// ----- montar (Léo) -----
+function openHx(uid, cur, lib){
+  S.hx = {uid:uid || null, lib:!!lib, docId:cur?.id || null, nome:cur?.nome || '', div:cur?.div || 'Women Open', obs:cur?.obs || '', pasta:cur?.pasta || '',
+    blocos: JSON.parse(JSON.stringify(cur?.blocos || [{fmt:'rounds', n:4, itens:[{e:'corrida', q:1000, u:'m', kg:''},{e:'wall-balls', q:25, u:'reps', kg:hxKg('wall-balls', cur?.div || 'Women Open')}]}]))};
+  go('hxedit');
+}
+function openCx(uid, cur, lib){
+  S.cx = {uid:uid || null, lib:!!lib, docId:cur?.id || null, nome:cur?.nome || '', mod:cur?.mod || 'Corrida', obs:cur?.obs || '', pasta:cur?.pasta || '',
+    trechos: JSON.parse(JSON.stringify(cur?.trechos || [novoTrecho('aquec'), novoTrecho('tiro'), novoTrecho('desaq')]))};
+  go('cxedit');
+}
+const voltarEditor = d => { if (d.lib || !d.uid) go('biblio'); else openFicha(d.uid); };
+async function salvarTipo(d, tipo, corpo){
+  const t = {tipo, nome:(d.nome || '').trim() || (tipo === 'hyrox' ? 'Hyrox' : d.mod || 'Corrida'), obs:(d.obs || '').trim(), ts:Date.now(), itens:[], ...corpo};
+  const docId = d.docId || newId();
+  if (d.lib || !d.uid){
+    const ok = await w(() => S.db.doc('biblioteca/'+docId).set({...t, pasta:(d.pasta || '').trim()}), 'Salvo na biblioteca ✓');
+    if (ok){ S.hx = S.cx = null; go('biblio'); }
+    return;
+  }
+  const ok = await w(async () => {
+    await S.db.doc('treinos/'+d.uid+'/'+docId).set(t);
+    await S.db.doc('biblioteca/al-'+d.uid+'-'+docId).set({...t, pasta:nick(d.uid)}).catch(() => {});
+  }, 'Treino enviado ✓');
+  if (ok){ S.hx = S.cx = null; openFicha(d.uid); }
+}
+function carregarDaBiblio(tipo, aplicar){
+  const lib = (S.biblio || []).filter(t => tipoT(t) === tipo);
+  if (!lib.length) return toast('Nenhum treino de '+TIPO_INFO[tipo][1]+' na biblioteca ainda.');
+  sheet('Carregar da biblioteca', el('div',{}, ...lib.map(t => el('button',{class:'pick-item', onclick:() => { closeSheet(); aplicar(t); render(); }},
+    el('span',{class:'dot'}), el('span',{text:t.nome || 'Treino', style:'flex:1;min-width:0'}), el('span',{class:'grp', text:t.pasta || ''})))));
+}
+const numIn = (val, on, st, rr) => el('input',{type:'number', inputmode:'decimal', step:'any', value:val ?? '', style:'width:100%;'+(st || ''), oninput: e => on(e.target.value), ...(rr ? {onchange: () => render()} : {})});
+const selIn = (opts, cur, on, st) => el('select',{style:'width:100%;'+(st || ''), onchange: e => on(e.target.value)}, ...opts.map(([v, l]) => el('option',{value:v, text:l, selected: String(v) === String(cur)})));
+const lbl = (t, x) => el('div',{style:'flex:1;min-width:0'}, el('label',{text:t, style:'font-size:12px'}), x);
+
+function hxEditView(){
+  const d = S.hx; if (!d){ go('area'); return el('div'); }
+  const wrap = el('div');
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
+    el('button',{class:'link', text:'← Voltar', onclick:() => { S.hx = null; voltarEditor(d); }}),
+    el('h2',{text:'🔥 Treino de Hyrox', style:'margin:0'})));
+  wrap.append(el('label',{text:'Nome do treino'}), el('input',{value:d.nome, placeholder:'Ex.: Compromised running', style:'width:100%', oninput: e => { d.nome = e.target.value; }}));
+  if (d.lib || !d.uid) wrap.append(el('label',{text:'Pasta (para organizar a biblioteca)'}), el('input',{value:d.pasta, placeholder:'Ex.: Hyrox iniciante', style:'width:100%', oninput: e => { d.pasta = e.target.value; }}));
+  wrap.append(el('label',{text:'Categoria (define as cargas)'}),
+    el('div',{class:'chips'}, ...Object.keys(HX_DIV).map(k => el('button',{class:'chip'+(d.div === k ? ' on' : ''), text:k, onclick:() => {
+      d.div = k; for (const b of d.blocos) for (const it of b.itens) if (hxEst(it.e)[4]) it.kg = hxKg(it.e, k); render(); }}))));
+  if (!d.lib && d.uid) wrap.append(el('button',{class:'btn ghost sm', style:'margin-top:10px', text:'📚 Carregar da biblioteca', onclick:() => carregarDaBiblio('hyrox', t => { d.nome = d.nome || t.nome; d.div = t.div || d.div; d.obs = t.obs || d.obs; d.blocos = JSON.parse(JSON.stringify(t.blocos || [])); })}));
+  d.blocos.forEach((b, bi) => {
+    const card = el('div',{class:'card pad', style:'margin-top:12px'});
+    card.append(el('div',{class:'row', style:'align-items:center'}, el('span',{class:'hx-tag', text:'Bloco '+(bi+1)}),
+      el('input',{value:b.nome || '', placeholder:'Nome do bloco (opcional)', style:'flex:1;margin:0 8px', oninput: e => { b.nome = e.target.value; }}),
+      el('button',{class:'link', style:'color:var(--mut);font-size:13px', text:'remover', onclick:() => { d.blocos.splice(bi, 1); render(); }})));
+    card.append(el('div',{class:'chips', style:'margin-top:10px'}, ...HX_FMT.map(([v, l]) => el('button',{class:'chip'+(b.fmt === v ? ' on' : ''), text:l, onclick:() => {
+      if (v === 'sim'){ Object.assign(b, hxSimulado(d.div, b.pct || 100)); } else { b.fmt = v; if (b.fmt !== 'sim') delete b.pct; }
+      render(); }}))));
+    const p = el('div',{class:'row', style:'gap:10px;margin-top:8px'});
+    if (b.fmt === 'rounds' || b.fmt === 'inter') p.append(lbl(b.fmt === 'inter' ? 'Séries' : 'Rounds', numIn(b.n || '', v => { b.n = +v || ''; })));
+    if (b.fmt === 'emom' || b.fmt === 'amrap') p.append(lbl('Minutos', numIn(b.min || '', v => { b.min = +v || ''; })));
+    if (b.fmt === 'inter') p.append(lbl('Trabalho (s)', numIn(b.trab || '', v => { b.trab = +v || ''; })), lbl('Descanso (s)', numIn(b.desc || '', v => { b.desc = +v || ''; })));
+    if (b.fmt === 'sim') card.append(el('div',{style:'margin-top:8px'}, el('label',{text:'Percentual da prova (distâncias e repetições; a carga não muda)', style:'font-size:12px'}),
+      el('div',{class:'chips'}, ...[20,30,40,50,100].map(v => el('button',{class:'chip'+((b.pct || 100) === v ? ' on' : ''), text:v+'%', onclick:() => { Object.assign(b, hxSimulado(d.div, v)); render(); }})))));
+    if (p.childNodes.length) card.append(p);
+    b.itens.forEach((it, ii) => {
+      const est = hxEst(it.e);
+      card.append(el('div',{class:'hx-it'},
+        el('div',{class:'row', style:'gap:8px;align-items:center'},
+          el('span',{style:'width:22px;text-align:center', text:HX_ICON[it.e] || '•'}),
+          selIn(HX_EST.map(e => [e[0], e[1]]), it.e, v => { const e2 = hxEst(v); it.e = v; it.u = e2[2]; it.q = e2[3]; it.kg = hxKg(v, d.div); render(); }, 'flex:1'),
+          el('button',{class:'link', style:'color:var(--mut);font-size:18px;padding:0 4px', text:'✕', 'aria-label':'Tirar', onclick:() => { b.itens.splice(ii, 1); render(); }})),
+        it.e === 'outro' ? el('input',{value:it.txt || '', placeholder:'Qual exercício?', style:'width:100%;margin-top:6px', oninput: e => { it.txt = e.target.value; }}) : null,
+        el('div',{class:'row', style:'gap:8px;margin-top:6px'},
+          lbl(b.fmt === 'emom' ? 'Qtd. no minuto' : 'Quantidade', numIn(it.q, v => { it.q = v; })),
+          lbl('Unidade', selIn([['m','metros'],['reps','reps'],['cal','calorias'],['s','segundos'],['min','minutos']], it.u, v => { it.u = v; })),
+          it.e === 'descanso' || it.e === 'corrida' ? null : lbl('Carga (kg)', el('input',{value:it.kg || '', placeholder:est[4] ? '' : 'livre', style:'width:100%', oninput: e => { it.kg = e.target.value; }})))));
+    });
+    card.append(el('button',{class:'btn ghost sm', style:'width:100%;margin-top:10px', text:'＋ Estação / exercício', onclick:() => { b.itens.push({e:'corrida', q:1000, u:'m', kg:''}); render(); }}));
+    wrap.append(card);
+  });
+  wrap.append(el('div',{class:'row', style:'gap:8px;margin-top:12px'},
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Bloco', onclick:() => { d.blocos.push({fmt:'rounds', n:3, itens:[]}); render(); }}),
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Simulado oficial', onclick:() => { d.blocos.push(hxSimulado(d.div, 100)); render(); }})));
+  const obs = el('textarea',{rows:3, placeholder:'Orientações (ritmo, transições, estratégia)…', style:'width:100%', oninput: e => { d.obs = e.target.value; }}); obs.value = d.obs || '';
+  wrap.append(el('label',{text:'Observações'}), obs);
+  const enviar = () => {
+    const blocos = d.blocos.map(b => ({...b, itens:b.itens.filter(it => it.q !== '' && it.q != null)})).filter(b => b.itens.length);
+    if (!blocos.length) return toast('Adicione pelo menos um bloco com exercícios');
+    salvarTipo(d, 'hyrox', {div:d.div, blocos});
+  };
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text: d.lib || !d.uid ? 'Salvar na biblioteca' : 'Enviar para '+nick(d.uid), onclick:enviar}));
+  wrap.append(el('div',{style:'height:90px'}));
+  return wrap;
+}
+
+function cxEditView(){
+  const d = S.cx; if (!d){ go('area'); return el('div'); }
+  const wrap = el('div');
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
+    el('button',{class:'link', text:'← Voltar', onclick:() => { S.cx = null; voltarEditor(d); }}),
+    el('h2',{text:'🏃 Treino de cardio', style:'margin:0'})));
+  wrap.append(el('label',{text:'Nome do treino'}), el('input',{value:d.nome, placeholder:'Ex.: Intervalado 6 × 400 m', style:'width:100%', oninput: e => { d.nome = e.target.value; }}));
+  if (d.lib || !d.uid) wrap.append(el('label',{text:'Pasta (para organizar a biblioteca)'}), el('input',{value:d.pasta, placeholder:'Ex.: Corrida 5 km', style:'width:100%', oninput: e => { d.pasta = e.target.value; }}));
+  wrap.append(el('label',{text:'Modalidade'}), el('div',{class:'chips'}, ...CX_MOD.map(m => el('button',{class:'chip'+(d.mod === m ? ' on' : ''), text:m, onclick:() => { d.mod = m; render(); }}))));
+  if (!d.lib && d.uid) wrap.append(el('button',{class:'btn ghost sm', style:'margin-top:10px', text:'📚 Carregar da biblioteca', onclick:() => carregarDaBiblio('cardio', t => { d.nome = d.nome || t.nome; d.mod = t.mod || d.mod; d.obs = t.obs || d.obs; d.trechos = JSON.parse(JSON.stringify(t.trechos || [])); })}));
+  const tot = cxTot(d);
+  wrap.append(el('div',{class:'card pad', style:'margin-top:12px'}, el('div',{class:'row'}, el('b',{text:'Prévia'}), el('span',{class:'mut', style:'margin-left:auto;font-size:13px', text:'≈ '+fmt(tot.km, 1)+' km · '+fmtDur(tot.seg)})), cxGrafico(d)));
+  d.trechos.forEach((tr, ti) => {
+    const card = el('div',{class:'card pad', style:'margin-top:10px'});
+    card.append(el('div',{class:'row', style:'align-items:center;gap:8px'},
+      selIn(CX_K, tr.k, v => { Object.assign(tr, novoTrecho(v)); render(); }, 'flex:1'),
+      ti > 0 ? el('button',{class:'link', style:'font-size:16px', text:'↑', 'aria-label':'Subir', onclick:() => { d.trechos.splice(ti-1, 0, d.trechos.splice(ti, 1)[0]); render(); }}) : null,
+      el('button',{class:'link', style:'color:var(--mut);font-size:13px', text:'remover', onclick:() => { d.trechos.splice(ti, 1); render(); }})));
+    const r1 = el('div',{class:'row', style:'gap:8px;margin-top:8px'});
+    if (tr.k === 'tiro') r1.append(lbl('Repetições', numIn(tr.rep, v => { tr.rep = +v || 1; }, '', 1)));
+    r1.append(lbl(tr.k === 'tiro' ? 'Cada tiro' : 'Duração', numIn(tr.v, v => { tr.v = v; }, '', 1)), lbl('Medida', selIn([['min','minutos'],['km','km'],['m','metros']], tr.m, v => { tr.m = v; render(); })));
+    card.append(r1);
+    card.append(el('div',{class:'row', style:'gap:8px;margin-top:8px'},
+      lbl('Zona', selIn(Object.entries(CX_Z).map(([k, z]) => [k, z[0]+' · '+z[1]]), tr.z || 2, v => { tr.z = +v; render(); })),
+      lbl('Ou pace (min/km)', el('input',{value:tr.pace || '', placeholder:'5:00', inputmode:'numeric', style:'width:100%', onchange: e => { tr.pace = paceSeg(e.target.value) ? e.target.value.replace("'", ':') : ''; render(); }}))));
+    if (tr.k === 'tiro') card.append(el('div',{class:'row', style:'gap:8px;margin-top:8px'},
+      lbl('Recuperação', numIn(tr.rv, v => { tr.rv = v; }, '', 1)), lbl('Medida', selIn([['min','minutos'],['m','metros']], tr.rm, v => { tr.rm = v; render(); })),
+      lbl('Tipo', selIn([['','trote'],['1','parado']], tr.rparado ? '1' : '', v => { tr.rparado = !!v; render(); }))));
+    wrap.append(card);
+  });
+  wrap.append(el('div',{class:'chips', style:'margin-top:10px'}, ...CX_K.map(([k, l]) => el('button',{class:'chip', text:'＋ '+l, onclick:() => { d.trechos.push(novoTrecho(k)); render(); }}))));
+  const obs = el('textarea',{rows:3, placeholder:'Orientações (terreno, respiração, tênis)…', style:'width:100%', oninput: e => { d.obs = e.target.value; }}); obs.value = d.obs || '';
+  wrap.append(el('label',{text:'Observações'}), obs);
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text: d.lib || !d.uid ? 'Salvar na biblioteca' : 'Enviar para '+nick(d.uid), onclick:() => {
+    const trechos = d.trechos.filter(tr => +tr.v > 0);
+    if (!trechos.length) return toast('Adicione pelo menos um trecho');
+    salvarTipo(d, 'cardio', {mod:d.mod, trechos});
+  }}));
+  wrap.append(el('div',{style:'height:90px'}));
+  return wrap;
+}
+
+// ----- ver o treino (cartões do aluno e da biblioteca) -----
+function hxResumo(t){
+  return el('div',{}, ...(t.blocos || []).map((b, bi) => el('div',{style:'margin-top:10px'},
+    el('div',{class:'row', style:'gap:8px;align-items:center'}, el('span',{class:'hx-tag', text:'Bloco '+(bi+1)}), el('b',{text:b.nome || hxFmtTxt(b), style:'font-size:14px'}), b.nome ? el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:hxFmtTxt(b)}) : null),
+    ...(b.itens || []).map((it, k) => el('div',{style:'font-size:14px;margin-top:4px'}, (b.fmt === 'emom' ? 'Min '+(k+1)+': ' : (HX_ICON[it.e] || '•')+' ')+hxItTxt(it))))),
+    t.obs ? el('div',{class:'mut', style:'font-size:13px;margin-top:10px;white-space:pre-wrap', text:t.obs}) : null);
+}
+function cxResumo(t){
+  const tot = cxTot(t);
+  return el('div',{}, el('div',{class:'mut', style:'font-size:13px', text:(t.mod || 'Corrida')+' · ≈ '+fmt(tot.km, 1)+' km · '+fmtDur(tot.seg)}), cxGrafico(t),
+    ...(t.trechos || []).map(tr => el('div',{class:'row', style:'gap:8px;margin-top:6px;font-size:14px'}, el('span',{class:'hx-tag', text:(CX_K.find(k => k[0] === tr.k) || ['',''])[1]}), el('span',{text:cxTrTxt(tr)}))),
+    t.obs ? el('div',{class:'mut', style:'font-size:13px;margin-top:10px;white-space:pre-wrap', text:t.obs}) : null);
+}
+
+// ----- registrar (aluno) -----
+function beginTipo(t){
+  if (tipoT(t) === 'hyrox') S.tlog = {id:newId(), tipo:'hyrox', treinoId:t.id || null, nome:rotuloT(t), t, date:today(), res:(t.blocos || []).map(() => ({t:'', r:'', reps:''})), rpe:'', obs:''};
+  else S.tlog = {id:newId(), tipo:'cardio', treinoId:t.id || null, nome:rotuloT(t), t, date:today(), km:'', tempo:'', fc:'', rpe:'', obs:''};
+  go('tlog');
+}
+function tLogView(){
+  const d = S.tlog; if (!d){ go('area'); return el('div'); }
+  const t = d.t, wrap = el('div');
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'}, el('button',{class:'link', text:'← Sair', onclick:() => { S.tlog = null; go('area'); }}), el('h2',{text:d.nome, style:'margin:0;flex:1;min-width:0'})));
+  wrap.append(el('label',{text:'Data do treino'}), el('input',{type:'date', value:d.date, onchange: e => { d.date = e.target.value || today(); }}));
+  if (d.tipo === 'hyrox'){
+    if (t.div) wrap.append(el('div',{class:'mut', style:'margin-top:8px', text:'Cargas: '+t.div}));
+    (t.blocos || []).forEach((b, bi) => {
+      const r = d.res[bi], rt = hxResTipo(b);
+      const card = el('div',{class:'card pad', style:'margin-top:12px'}, el('div',{class:'row', style:'gap:8px;align-items:center'}, el('span',{class:'hx-tag', text:'Bloco '+(bi+1)}), el('b',{text:b.nome || hxFmtTxt(b)})),
+        b.nome ? el('div',{class:'mut', style:'font-size:12px;margin-top:2px', text:hxFmtTxt(b)}) : null,
+        ...(b.itens || []).map((it, k) => el('div',{style:'font-size:14px;margin-top:6px'}, (b.fmt === 'emom' ? 'Min '+(k+1)+': ' : (HX_ICON[it.e] || '•')+' ')+hxItTxt(it))));
+      const inp = (ph, k, mode) => el('input',{value:r[k], placeholder:ph, inputmode:mode || 'numeric', style:'width:100%', oninput: e => { r[k] = e.target.value; }});
+      card.append(el('div',{class:'row', style:'gap:8px;margin-top:10px'},
+        rt === 'tempo' ? lbl('Seu tempo (mm:ss)', inp('12:30', 't', 'text')) : null,
+        rt === 'amrap' ? lbl('Rounds', inp('0', 'r')) : null, rt === 'amrap' ? lbl('+ reps', inp('0', 'reps')) : null,
+        rt === 'emom' ? lbl('Minutos completos', inp(String(b.min || ''), 'r')) : null));
+      wrap.append(card);
+    });
+  } else {
+    wrap.append(el('div',{class:'card pad', style:'margin-top:12px'}, cxResumo(t)));
+    const pv = el('div',{class:'mut', style:'margin-top:8px'});
+    const upd = () => { const s = durSeg(d.tempo), k = parseFloat(String(d.km).replace(',', '.')); pv.textContent = s && k ? 'Pace: '+fmtPace(s/k) : 'O pace aparece quando você preencher distância e tempo.'; };
+    const g = el('div',{class:'row', style:'gap:8px;flex-wrap:wrap;margin-top:12px'},
+      lbl('Distância (km)', el('input',{value:d.km, inputmode:'decimal', placeholder:'5,2', style:'width:100%', oninput: e => { d.km = e.target.value; upd(); }})),
+      lbl('Tempo (h:mm:ss)', el('input',{value:d.tempo, placeholder:'27:30', style:'width:100%', oninput: e => { d.tempo = e.target.value; upd(); }})));
+    wrap.append(g, el('div',{class:'row', style:'gap:8px;margin-top:8px'}, lbl('FC média', el('input',{value:d.fc, inputmode:'numeric', placeholder:'150', style:'width:100%', oninput: e => { d.fc = e.target.value; }})), lbl('', el('div'))), pv);
+    upd();
+  }
+  wrap.append(el('label',{text:'Esforço (1 a 10)'}), el('div',{class:'chips'}, ...[1,2,3,4,5,6,7,8,9,10].map(n => el('button',{class:'chip'+(+d.rpe === n ? ' on' : ''), text:String(n), onclick:() => { d.rpe = n; render(); }}))));
+  const obs = el('textarea',{rows:3, placeholder:'Como foi? (cansaço, dor, clima)…', style:'width:100%', oninput: e => { d.obs = e.target.value; }}); obs.value = d.obs || '';
+  wrap.append(el('label',{text:'Observações'}), obs);
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar treino', onclick: async () => {
+    const base = {tipo:d.tipo, date:d.date, ts:Date.now(), nome:d.nome, itens:[], ...(d.treinoId ? {treinoId:d.treinoId} : {}), ...(d.rpe ? {rpe:+d.rpe} : {}), ...(d.obs.trim() ? {obs:d.obs.trim()} : {})};
+    let data;
+    if (d.tipo === 'hyrox'){
+      const res = d.res.map((r, i) => ({bloco:i+1, ...(r.t ? {t:r.t.trim(), seg:durSeg(r.t)} : {}), ...(r.r !== '' ? {r:+r.r} : {}), ...(r.reps !== '' ? {reps:+r.reps} : {})}));
+      if (!res.some(r => r.t || r.r != null)) return toast('Anote o resultado de pelo menos um bloco');
+      data = {...base, res};
+    } else {
+      const km = parseFloat(String(d.km).replace(',', '.')), seg = durSeg(d.tempo);
+      if (!km || !seg) return toast('Preencha a distância e o tempo');
+      data = {...base, km, seg, pace:Math.round(seg/km), ...(+d.fc ? {fc:+d.fc} : {}), mod:t.mod || 'Corrida'};
+    }
+    const ok = await w(() => S.db.doc('sessoes/'+S.me+'/'+d.id).set(data), 'Treino salvo ✓');
+    if (ok){ S.tlog = null; go('area'); }
+  }}));
+  wrap.append(el('div',{style:'height:90px'}));
+  return wrap;
+}
+// resumo de uma sessão de Hyrox ou cardio no histórico
+function sessTipoTxt(s){
+  if (s.tipo === 'cardio') return (s.mod || 'Corrida')+' · '+fmt(s.km, 2)+' km · '+fmtDur(s.seg)+' · '+fmtPace(s.pace)+(s.fc ? ' · FC '+s.fc : '')+(s.rpe ? ' · esforço '+s.rpe : '');
+  return (s.res || []).map(r => 'Bloco '+r.bloco+': '+(r.t || (r.r != null ? r.r+(r.reps ? '+'+r.reps : '')+' rounds' : '—'))).join(' · ')+(s.rpe ? ' · esforço '+s.rpe : '');
+}
+function cxSemana(lista){
+  const ini = weekStart(today());
+  const sem = lista.filter(s => s.tipo === 'cardio' && (s.date || '') >= ini);
+  const km = sem.reduce((a, s) => a + (+s.km || 0), 0), seg = sem.reduce((a, s) => a + (+s.seg || 0), 0);
+  return el('div',{class:'rec', style:'grid-template-columns:1fr 1fr 1fr;margin:0 0 12px'},
+    el('div',{}, el('b',{text:fmt(km, 1)}), el('span',{text:'km na semana'})),
+    el('div',{}, el('b',{text:String(sem.length)}), el('span',{text:sem.length === 1 ? 'treino' : 'treinos'})),
+    el('div',{}, el('b',{text: km ? fmtPace(seg/km).replace('/km','') : '—'}), el('span',{text:'pace médio'})));
+}
+// abas Musculação / Hyrox / Cardio
+function abasTipo(cur, on){
+  return el('div',{class:'tipo-tabs'}, ...Object.entries(TIPO_INFO).map(([k, [ic, nm]]) => el('button',{class:cur === k ? 'on' : '', text:ic+' '+nm, onclick:() => on(k)})));
+}
+function treinosAluno(wrap, lista, sessoes){
+  const tab = S.trTab || 'musc';
+  wrap.append(abasTipo(tab, k => { S.trTab = k; render(); }));
+  const doTipo = lista.filter(t => tipoT(t) === tab);
+  if (tab === 'cardio') wrap.append(cxSemana(sessoes || []));
+  if (!doTipo.length){
+    wrap.append(el('div',{class:'card pad mut', style:'margin-bottom:12px', text: tab === 'musc' ? 'O Léo ainda não montou seu treino de musculação.' : 'Nenhum treino de '+TIPO_INFO[tab][1]+' por enquanto.'}));
+  }
+  for (const t of doTipo){
+    if (tab === 'musc'){
+      const n = t.itens.length;
+      wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px;cursor:pointer', onclick:() => beginLog(t)},
+        el('div',{class:'nm', text:'📋 '+rotulo(t)}),
+        el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:n+(n===1?' exercício':' exercícios')}),
+        el('div',{class:'btn', style:'width:100%;margin-top:12px;text-align:center', text:'▶ Registrar treino de hoje'})));
+    } else {
+      wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px'},
+        el('div',{class:'nm', text:TIPO_INFO[tab][0]+' '+(t.nome || 'Treino')}), tab === 'hyrox' ? (t.div ? el('div',{class:'mut', style:'font-size:12px', text:'Cargas: '+t.div}) : null) : null,
+        tab === 'hyrox' ? hxResumo(t) : cxResumo(t),
+        el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'▶ Registrar treino de hoje', onclick:() => beginTipo(t)})));
+    }
+  }
+  const feitos = (sessoes || []).filter(s => tab === 'musc' ? !s.tipo || s.tipo === 'musc' : s.tipo === tab).slice(0, 5);
+  if (tab !== 'musc' && feitos.length){
+    wrap.append(el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:6px 2px 8px', text:'Últimos treinos'}));
+    for (const s of feitos) wrap.append(el('div',{class:'card pad', style:'margin-bottom:8px'}, el('div',{class:'row'}, el('b',{text:fmtDate(s.date)}), el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:s.nome || ''})), el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:sessTipoTxt(s)})));
+  }
+}
+
+function libTipoView(wrap, tipo){
+  wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:12px 0', text: tipo === 'hyrox' ? '＋ Novo treino de Hyrox' : '＋ Novo treino de cardio', onclick:() => tipo === 'hyrox' ? openHx(null, null, true) : openCx(null, null, true)}));
+  const lib = (S.biblio || []).filter(t => tipoT(t) === tipo).sort((a,b) => (a.pasta || '').localeCompare(b.pasta || '') || (a.nome || '').localeCompare(b.nome || ''));
+  if (!lib.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:TIPO_INFO[tipo][0]}), 'Nenhum treino de '+TIPO_INFO[tipo][1]+' salvo ainda.')); return wrap; }
+  const pastas = ['Todas', ...new Set(lib.map(t => t.pasta).filter(Boolean))];
+  const pf = pastas.includes(S.libPasta) ? S.libPasta : 'Todas';
+  if (pastas.length > 1) wrap.append(el('div',{class:'chips', style:'margin:0 0 10px'}, ...pastas.map(p => el('button',{class:'chip'+(pf===p?' on':''), text:p, onclick:() => { S.libPasta = p; render(); }}))));
+  for (const t of lib.filter(t => pf === 'Todas' || t.pasta === pf)){
+    const aberto = S.libAberto === t.id;
+    wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
+      el('div',{class:'row', style:'cursor:pointer;align-items:center', onclick:() => { S.libAberto = aberto ? null : t.id; render(); }},
+        el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:TIPO_INFO[tipo][0]+' '+(t.nome || 'Treino')}),
+          el('div',{class:'mut', style:'font-size:12px', text:[t.pasta, tipo === 'hyrox' ? (t.blocos || []).length+((t.blocos || []).length === 1 ? ' bloco' : ' blocos')+(t.div ? ' · '+t.div : '') : (t.mod || 'Corrida')+' · ≈ '+fmt(cxTot(t).km, 1)+' km'].filter(Boolean).join(' · ')})),
+        el('span',{class:'mut', text: aberto ? '▲' : '▼'})),
+      tipo === 'cardio' && !aberto ? cxGrafico(t) : null,
+      aberto ? (tipo === 'hyrox' ? hxResumo(t) : cxResumo(t)) : null,
+      el('div',{class:'row', style:'gap:14px;margin-top:10px'},
+        el('button',{class:'link', text:'Editar', onclick:() => tipo === 'hyrox' ? openHx(null, t, true) : openCx(null, t, true)}),
+        el('button',{class:'link', text:'Duplicar', onclick:() => { const {id:_i, ...c} = t; w(() => S.db.doc('biblioteca/'+newId()).set({...c, nome:(t.nome || 'Treino')+' (cópia)', ts:Date.now()}), 'Duplicado ✓'); }}),
+        el('button',{class:'link', style:'color:var(--mut);margin-left:auto', text:'apagar', onclick:() => confirmSheet('Apagar "'+(t.nome || 'Treino')+'"?', 'Os alunos que já receberam este treino não são afetados.', () => w(() => S.db.doc('biblioteca/'+t.id).delete(), 'Apagado'))}))));
+  }
+  return wrap;
+}
 function biblioView(){
   if (!S.isOwner){ go('logbook'); return el('div'); }
   const loadMode = S.libMode === 'load' && S.draft && S.draft.kind === 'coach';
@@ -2052,9 +2423,12 @@ function biblioView(){
     el('button',{class:'link', text:'← Voltar', onclick:() => { S.libSel = new Set(); S.libMode = null; go(loadMode ? 'coach' : 'area'); }}),
     el('h2',{text: loadMode ? 'Escolher da biblioteca' : 'Biblioteca de treinos', style:'margin:0'})));
   if (!S.biblio){ wrap.append(el('div',{class:'mut', text:'Carregando…'})); return wrap; }
+  const lt = loadMode ? 'musc' : (S.libTipo || 'musc');
+  if (!loadMode) wrap.append(el('div',{style:'margin-top:12px'}, abasTipo(lt, k => { S.libTipo = k; render(); })));
+  if (lt !== 'musc') return libTipoView(wrap, lt);
   if (!loadMode) wrap.append(el('div',{class:'row', style:'gap:8px;margin:12px 0', }, el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Novo treino (sem aluno)', onclick:() => { S.libSel = new Set(); openCoach(null, null); }}), el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Nova planilha', onclick:() => openPlan(null, null)})));
 
-  const lib = S.biblio;
+  const lib = S.biblio.filter(isMusc);
   if (!lib.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big',text:'📚'}), 'Nenhum treino salvo ainda. Monte um treino e toque em "Salvar na biblioteca".')); return wrap; }
   const sel = S.libSel || (S.libSel = new Set());
   const pastas = ['Todas', ...new Set(lib.map(t => t.pasta).filter(Boolean))];
@@ -2310,8 +2684,8 @@ function logbookView(){
   if (pend && (pend.itens || []).length) wrap.append(el('button',{class:'btn', style:'margin:14px 0 0', text:'▶ Continuar treino em andamento', onclick:() => { S.draft = pend; S.draftKind = 'log'; go('logsess'); }}));
   if (S.isOwner){
     wrap.append(el('button',{class:'btn ghost', style:'margin:14px 0', text:'＋ Registrar treino', onclick:() => { S.draftKind = 'log'; S.draft = {id:newId(), date:today(), inicio:Date.now(), itens:[]}; saveDraft(); go('logsess'); { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); } }}));
-  } else if ((S.assignedList || []).length){
-    for (const t of S.assignedList) wrap.append(el('div',{class:'card pad', style:'margin:14px 0 10px;cursor:pointer', onclick:() => beginLog(t)},
+  } else if ((S.assignedList || []).some(isMusc)){
+    for (const t of S.assignedList.filter(isMusc)) wrap.append(el('div',{class:'card pad', style:'margin:14px 0 10px;cursor:pointer', onclick:() => beginLog(t)},
       el('div',{class:'nm', text:'📋 '+rotulo(t)}),
       ...treinoItens(t.itens).map(i => el('div',{style:'margin-top:8px'}, el('div',{text:i.nome+uniTag(i)}), el('div',{class:'mut', style:'font-size:13px', text:prescrTxt(i) || 'Sem prescrição'}))),
       el('div',{class:'btn', style:'width:100%;margin-top:12px;text-align:center', text:'▶ Registrar treino de hoje'})));
@@ -2328,7 +2702,8 @@ function sessList(list, mine){
   for (const s of list.slice(0, 60)){
     const itens = s.itens || [];
     box.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
-      el('div',{class:'row', ...(mine ? {style:'cursor:pointer', onclick:() => beginLog(sessAsTreino(s))} : {})}, el('b',{text:fmtDate(s.date)+(s.nome ? ' · '+s.nome : '')}), el('span',{class:'mut', style:'margin-left:auto', text: itens.length+(itens.length===1?' exercício':' exercícios')})),
+      el('div',{class:'row', ...(mine && isMusc(s) ? {style:'cursor:pointer', onclick:() => beginLog(sessAsTreino(s))} : {})}, el('b',{text:fmtDate(s.date)+(s.nome ? ' · '+s.nome : '')}), el('span',{class:'mut', style:'margin-left:auto', text: isMusc(s) ? itens.length+(itens.length===1?' exercício':' exercícios') : TIPO_INFO[tipoT(s)][0]})),
+      isMusc(s) ? null : el('div',{class:'mut', style:'font-size:13px;margin-top:8px', text:sessTipoTxt(s)}),
       ...itens.map(i => el('div',{style:'margin-top:10px'}, el('div',{text:(i.nome || exNome(i.ex))+uniTag(i)}), el('div',{class:'mut', style:'font-size:13px', text:fmtSets(i.sets || [])}))),
       mine ? el('div',{class:'row', style:'margin-top:10px'}, el('button',{class:'link', style:'color:var(--mut);font-size:13px;margin-left:auto', text:'apagar', onclick:() => confirmSheet('Apagar este treino?', 'O histórico de cargas deste dia some.', () => w(() => S.db.doc('sessoes/'+S.me+'/'+s.id).delete(), 'Treino apagado'))})) : null));
   }
