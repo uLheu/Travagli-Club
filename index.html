@@ -1356,7 +1356,8 @@ function fichaView(){
       : el('div',{class:'mut', style:'margin-top:6px', text:'Nenhum treino enviado ainda.'}),
     el('div',{class:'row', style:'gap:8px;margin-top:12px'},
       el('button',{class:'btn sm', style:'flex:1', text:'＋ Nova planilha', onclick:() => openPlan(id)}),
-      el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }}))));
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }})),
+    trs.length ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'📚 Copiar estes treinos para a biblioteca', onclick:() => copiarParaBiblio(id, trs)}) : null));
   // avaliações
   const avs = S.fichaAvs;
   const ac = el('div',{class:'card pad'}, el('div',{class:'row'}, el('div',{class:'nm', text:'Avaliações publicadas'}), el('button',{class:'btn sm', style:'margin-left:auto', text:'📥 Colar do app', onclick:() => pasteAv(id)})));
@@ -1863,7 +1864,9 @@ async function sendPlano(){
     const ts = Date.now();
     for (const [k, b] of comItens.entries()){
       b.docId = b.docId || newId();
-      await S.db.doc('treinos/'+uid+'/'+b.docId).set({letra:b.letra || null, nome:(b.nome || '').trim() || 'Treino', ts:ts+k, itens:treinoItens(b.itens)});
+      const t = {letra:b.letra || null, nome:(b.nome || '').trim() || 'Treino', ts:ts+k, itens:treinoItens(b.itens)};
+      await S.db.doc('treinos/'+uid+'/'+b.docId).set(t);
+      await libDoAluno(uid, b.docId, t).catch(() => {});
     }
     for (const docId of [...P.removed, ...vazios]) await S.db.doc('treinos/'+uid+'/'+docId).delete().catch(()=>{});
   }, 'Planilha enviada ✓');
@@ -1997,12 +2000,21 @@ function coachView(){
   if (id && !emPlano) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Enviar para o aluno', disabled: !d.itens.length, onclick: () => confirmSheet('Enviar este treino para '+nick(id)+'?', 'Ele vai ver este treino no caderno dele.', () => sendTreino(id, d), 'Enviar')}));
   return wrap;
 }
+// cópia na biblioteca, na pasta com o nome do aluno (o mesmo treino reenviado só atualiza a cópia)
+function libDoAluno(uid, docId, t){
+  return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({nome:rotulo(t), pasta:nick(uid), ts:Date.now(), itens:treinoItens(t.itens)});
+}
+async function copiarParaBiblio(uid, trs){
+  if (!trs.length) return;
+  await w(async () => { for (const t of trs) await libDoAluno(uid, t.id, t); }, (trs.length === 1 ? 'Treino copiado' : trs.length+' treinos copiados')+' para a biblioteca ✓ (pasta '+nick(uid)+')');
+}
 async function sendTreino(uid, d){
   const itens = treinoItens(d.itens);
   if (!itens.length) return toast('Adicione pelo menos um exercício');
   const ok = await w(async () => {
-    const ref = S.db.doc('treinos/'+uid+'/'+(d.docId || newId()));
-    await ref.set({letra:d.letra || null, nome:(d.nome || '').trim() || 'Treino', ts:Date.now(), itens});
+    const docId = d.docId || newId(), t = {letra:d.letra || null, nome:(d.nome || '').trim() || 'Treino', ts:Date.now(), itens};
+    await S.db.doc('treinos/'+uid+'/'+docId).set(t);
+    await libDoAluno(uid, docId, t).catch(() => {});
   }, 'Treino enviado ✓');
   if (ok){ S.draft = null; openFicha(uid); }
 }
