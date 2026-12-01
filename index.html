@@ -2040,7 +2040,7 @@ function startLogFromAssigned(tr){
   const at = tr || S.assigned; if (!at) return;
   S.draftKind = 'log';
   S.draft = {id:newId(), date:today(), inicio:Date.now(), treinoId: at.id || null, nome:rotulo(at), itens: treinoItens(at.itens).map(i => {
-    const last = lastOf(i.ex);
+    const last = bestOf(i.ex);
     const alvo = i.rmin ? (i.rmin === i.rmax || !i.rmax ? String(i.rmin) : i.rmin+'–'+i.rmax) : '';
     let work = last ? last.sets.map(x => ({r:x.r ?? '', kg:x.kg ?? ''})) : [{r:'',kg:''}];
     work = work.map(w => alvo ? {...w, phTxt: alvo + (i.tempo ? ' s' : '')} : w);
@@ -2678,6 +2678,17 @@ function lastOf(exId){
   }
   return null;
 }
+// treino em que a pessoa usou a maior carga (o mais recente, se empatar): é ele que preenche o treino de hoje
+function bestOf(exId){
+  let best = null, bk = -1;
+  for (const s of (S.sessoes || [])){
+    const it = (s.itens || []).find(i => i.ex === exId); if (!it) continue;
+    const ws = (it.sets || []).filter(x => !isWarm(x.t)); if (!ws.length) continue;
+    const k = Math.max(0, ...ws.map(x => +x.kg || 0));
+    if (k > bk){ bk = k; best = {date:s.date, sets:ws, kg:k}; }
+  }
+  return best && best.kg > 0 ? best : lastOf(exId);
+}
 const fmtSets = (sets, semKg) => sets.map(x => (x.t ? x.t+' ' : '')+(x.r ?? '–')+(semKg ? '' : '×'+(x.kg != null && x.kg !== '' ? x.kg+'kg' : '—'))).join(' · ');
 
 function logbookView(){
@@ -2968,7 +2979,7 @@ function exBlock(d, it, idx){
     el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}), (EX_MIDIA[it.ex] ? el('button',{class:'link', style:'font-size:13px;white-space:nowrap;margin-left:8px', text:'Ver como fazer', onclick:() => verComoFazer(it.ex)}) : null),
       el('button',{class:'link', style:'font-size:22px;line-height:1;padding:0 6px;color:var(--tx)', text:'…', 'aria-label':'Opções do exercício', onclick:() => exMenu(d, idx)})),
     (it.prescr || it.aq || it.ap || it.desc) ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Prescrito: '+prescrTxt(it)}) : null,
-    el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets, MOB_IDS.has(it.ex)) : 'Primeira vez com este exercício'}),
+    el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets, MOB_IDS.has(it.ex))+((b => b && b.kg > Math.max(0, ...last.sets.map(x => +x.kg || 0)) ? ' · Maior carga: '+fmt(b.kg, b.kg % 1 ? 1 : 0)+' kg ('+fmtDate(b.date).slice(0,5)+')' : '')(bestOf(it.ex))) : 'Primeira vez com este exercício'}),
     ...rows,
     (S.isOwner ? el('button',{class:'btn ghost sm', style:'margin-top:10px', text:'+ série', onclick:() => { const ws = it.sets.filter(x => !isWarm(x.t)); const p = ws[ws.length-1] || {}; it.sets.push({r:p.r || '', kg:p.kg || ''}); saveDraft(); render(); }}) : null));
 }
