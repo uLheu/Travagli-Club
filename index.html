@@ -2744,11 +2744,14 @@ function loadDraft(){ if (S.prev) return null; try { const v = localStorage.getI
 const SET_TYPES = ['', 'A', 'P', 'D', 'F'];
 const e1rm = (kg, r) => (kg > 0 && r > 0) ? kg * (1 + Math.min(r, 12)/30) : 0;
 const exGrupo = id => { const e = exAll().find(x => x[0] === id); return e ? e[2] : 'Outro'; };
+const ehPrep = it => it.bloco === 'prep' || semPrep(it.ex);
 function toggleDone(it, s){
   if (!s.done){
     if ((s.r === '' || s.r == null) && s.phR) s.r = String(s.phR);
     if ((s.kg === '' || s.kg == null) && s.phKg) s.kg = String(s.phKg);
-    if (!s.r && !s.kg) return toast('Preencha reps ou carga');
+    // mobilidade, prancha e abdômen: dá para só confirmar; vale o que foi prescrito
+    if (!s.r && !s.kg && ehPrep(it)){ const alvo = it.rmax || it.rmin; if (alvo) s.r = String(alvo); }
+    if (!s.r && !s.kg && !ehPrep(it)) return toast('Preencha reps ou carga');
     s.done = true;
   } else s.done = false;
   saveDraft(); render();
@@ -2842,7 +2845,7 @@ function sessionView(){
   if (!S.draft){ go('logbook'); return el('div'); }
   const d = S.draft;
   const wrap = el('div');
-  const filled = () => d.itens.some(i => i.sets.some(s => s.r || s.kg));
+  const filled = () => d.itens.some(i => i.sets.some(s => s.r || s.kg || s.done));
   wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
     el('button',{class:'link', text:'← Sair', onclick:() => go('logbook')}),
     el('h2',{text: d.nome || 'Novo treino', style:'margin:0;flex:1;min-width:0'}),
@@ -2856,7 +2859,7 @@ function sessionView(){
   comBlocos(wrap, d.itens, (it, idx) => exBlock(d, it, idx));
   if (S.isOwner) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:12px', text:'＋ Adicionar exercício', onclick:() => { S.retY = window.scrollY; go('logpick'); }}));
   wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Salvar treino', disabled: !filled(), onclick: async () => {
-    const itens = d.itens.map(i => ({ex:i.ex, nome:exNome(i.ex), ...(i.uni ? {uni:true} : {}), sets:i.sets.filter(s => s.r || s.kg).map(s => ({ ...(s.t ? {t:s.t} : {}),
+    const itens = d.itens.map(i => ({ex:i.ex, nome:exNome(i.ex), ...(i.uni ? {uni:true} : {}), sets:i.sets.filter(s => s.r || s.kg || (s.done && ehPrep(i))).map(s => ({ ...(s.t ? {t:s.t} : {}),
       r: s.r === '' || s.r == null ? null : Number(s.r),
       kg: s.kg === '' || s.kg == null ? null : Number(String(s.kg).replace(',', '.'))}))})).filter(i => i.sets.length);
     if (!itens.length){ toast('Preencha pelo menos uma série'); return; }
