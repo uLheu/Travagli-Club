@@ -71,3 +71,4 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 - **Rosca femoral:** uniarticular. É uma flexão de joelho, igual à mesa e à cadeira flexora: o isquiotibial cruza o quadril, mas o movimento acontece só no joelho.
 - **Remada T-bar (peito apoiado) e remadas baixas no cabo (neutra, supinada e pronada):** multiarticulares. Movimentam ombro (extensão/retração) e cotovelo (flexão); a pegada muda a ênfase, não a classificação.
 - **Voador na máquina (pegadores, braço mais aberto) e peck deck (cotovelo flexionado no apoio):** uniarticulares. Nos dois o movimento é de adução horizontal do ombro; o cotovelo fica parado.
+- **Extensão no banco 45° (posterior e glúteo):** uniarticular. Com a coluna neutra o movimento é só de extensão do quadril (glúteo máximo e isquiotibiais); a lombar trabalha isometricamente. Diferente da hiperextensão lombar, em que a ênfase é a extensão da coluna.
