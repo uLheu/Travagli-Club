@@ -146,6 +146,7 @@
   .pick input{width:22px;height:22px;accent-color:var(--acc);flex:none}
   .pick-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:9px 16px;margin-bottom:6px;color:var(--tx);font-weight:600;font-size:14px}
   .pick-item .grp{margin-left:auto;font-size:10px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase;font-weight:600;white-space:nowrap}
+  .pick-item .ver-ex{flex:none;font-size:15px;padding:2px 2px 2px 8px;margin-right:-6px;cursor:pointer;line-height:1}
   .pick-item .dot{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:none;box-shadow:0 0 8px var(--acc)}
   .dragh{touch-action:none;cursor:grab;background:none;border:0;color:var(--mut);font-size:20px;padding:0 6px 0 0;line-height:1}
   .ex-blk.dragging{position:relative;z-index:5;box-shadow:0 14px 34px rgba(0,0,0,.6);border-color:var(--acc)}
@@ -1908,6 +1909,7 @@ function coachBlock(d, it, idx){
     el('div',{class:'chips', style:'margin-top:6px'}, ...['30','45','60','90','120'].map(v => el('button',{class:'chip'+(it.desc === v+'s' ? ' on' : ''), text: v+'s', onclick:() => { it.desc = v+'s'; render(); }}))));
   const card = el('div',{class:'card pad ex-blk', style:'margin-top:10px'},
     el('div',{class:'row', style:'align-items:center'}, dragHandle(d, idx, () => card), el('b',{text: (idx+1)+'. '+(it.nome || exNome(it.ex)), style:'flex:1;min-width:0'}),
+      EX_MIDIA[it.ex] ? el('button',{class:'link', style:'font-size:16px;margin-left:8px', 'aria-label':'Ver como fazer', text:'👁', onclick:() => verComoFazer(it.ex)}) : null,
     semPrep(it.ex) ? null : el('button',{class:'link', style:'color:var(--mut);font-size:12px;white-space:nowrap', text: it.bloco === 'prep' ? '→ principal' : '→ preparação', onclick:() => { it.bloco = it.bloco === 'prep' ? 'main' : 'prep'; saveDraft(); render(); }}),
       el('button',{class:'link', style:'margin-left:auto;font-size:13px', text:'trocar', onclick:() => { S.retY = window.scrollY; S.swapIdx = idx; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}),
       el('button',{class:'link', style:'margin-left:14px;color:var(--mut);font-size:13px', text:'remover', onclick:() => { d.itens.splice(idx,1); render(); }})),
@@ -2643,7 +2645,8 @@ function pickerView(){
     const arr = exEscolha().filter(e => (curG === 'Todos' || e[2] === curG) && (!termo || semAcento(e[1]).includes(semAcento(termo))));
     res.replaceChildren(
       ...arr.slice(0, 100).map(e => el('button',{class:'pick-item', onclick:() => addEx(e[0])},
-        el('span',{class:'dot'}), el('span',{text:e[1], style:'flex:1;min-width:0'}), el('span',{class:'grp', text:e[2]}))),
+        el('span',{class:'dot'}), el('span',{text:e[1], style:'flex:1;min-width:0'}), el('span',{class:'grp', text:e[2]}),
+        EX_MIDIA[e[0]] ? el('span',{class:'ver-ex', role:'button', 'aria-label':'Ver como fazer', text:'👁', onclick: ev => { ev.stopPropagation(); verComoFazer(e[0]); }}) : null)),
       (S.isOwner && termo && !arr.some(e => semAcento(e[1]) === semAcento(termo))) ? el('button',{class:'btn ghost', style:'width:100%', text:'Cadastrar "'+q+'"', onclick: async () => {
         const id = 'x-'+newId();
         const grupo = curG === 'Todos' ? 'Outro' : curG;
