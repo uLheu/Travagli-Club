@@ -599,7 +599,7 @@ function trCard(b, it, idx){
     ...['30','45','60','90','120'].map(v => el('button',{class:'chip'+(it.desc === v+'s' ? ' on' : ''), style:'padding:6px 10px;font-size:13px', text:v+'s', onclick:() => { it.desc = v+'s'; trSalvar(); trRender(); }})));
   return el('div',{class:'card pad', style:'margin-bottom:10px'},
     el('div',{class:'row', style:'align-items:flex-start'},
-      el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:(idx+1)+'. '+trNome(it.ex)}),
+      el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:(it.bloco === 'prep' ? '' : (idx - b.itens.filter(x => x.bloco === 'prep').length + 1)+'. ')+trNome(it.ex)}),
         el('div',{class:'mut', text: trGrupo(it.ex) + (TR_LADO.has(it.ex) ? ' · cada lado' : '') + (it.bi && next ? ' · Bi-set com o próximo' : '')})),
       el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'↑', disabled: !mesmo(prev), onclick:() => mexe(-1)}),
       el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'↓', disabled: !mesmo(next), onclick:() => mexe(1)}),
@@ -644,8 +644,8 @@ function trTexto(P){
     for (let i = 0; i < b.itens.length; i++){
       const it = b.itens[i], sec = it.bloco === 'prep' ? 'Preparação' : 'Parte principal';
       if (sec !== atual){ atual = sec; out.push('_'+sec+'_'); }
-      n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
-      out.push(n+'. '+trNome(it.ex)+(bi ? ' (bi-set)' : '')+': '+trPrescr(it)+(it.obs ? ' – '+it.obs : ''));
+      if (it.bloco !== 'prep') n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
+      out.push((it.bloco === 'prep' ? '• ' : n+'. ')+trNome(it.ex)+(bi ? ' (bi-set)' : '')+': '+trPrescr(it)+(it.obs ? ' – '+it.obs : ''));
     }
   }
   return out.join('\n');
@@ -664,8 +664,8 @@ async function trImagem(P, b){
   b.itens.forEach((it, i) => {
     const sec = it.bloco === 'prep' ? 'PREPARAÇÃO' : 'PARTE PRINCIPAL';
     if (sec !== atual){ atual = sec; linhas.push({sec}); }
-    n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
-    linhas.push({n, nome: trNome(it.ex)+(bi ? '  · bi-set' : ''), pr: trPrescr(it), obs: it.obs || ''});
+    if (it.bloco !== 'prep') n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
+    linhas.push({n: it.bloco === 'prep' ? '•' : n+'.', nome: trNome(it.ex)+(bi ? '  · bi-set' : ''), pr: trPrescr(it), obs: it.obs || ''});
   });
   ctx.font = '400 24px Inter, sans-serif';
   const perLs = P.periodizacao ? String(P.periodizacao).split('\n').flatMap(t => trQuebra(ctx, t, W - 2*M - 40)) : [];
@@ -675,7 +675,7 @@ async function trImagem(P, b){
 
     for (const l of linhas){
       if (l.sec){ h += 86; continue; }
-      ctx.font = '600 34px Inter, sans-serif'; h += trQuebra(ctx, l.n+'. '+l.nome, W - 2*M - 40).length * 44;
+      ctx.font = '600 34px Inter, sans-serif'; h += trQuebra(ctx, l.n+' '+l.nome, W - 2*M - 40).length * 44;
       ctx.font = '400 28px Inter, sans-serif'; h += trQuebra(ctx, l.pr, W - 2*M - 40).length * 38;
       if (l.obs) h += trQuebra(ctx, l.obs, W - 2*M - 40).length * 36;
       h += 26;
@@ -705,7 +705,7 @@ async function trImagem(P, b){
   for (const l of linhas){
     if (l.sec){ y += 30; ctx.fillStyle = '#d4b37f'; ctx.font = '700 26px Inter, sans-serif'; ctx.fillText(l.sec, M, y + 26); ctx.fillStyle = '#2c2720'; ctx.fillRect(M, y + 42, W - 2*M, 2); y += 56; continue; }
     ctx.fillStyle = '#f5efe6'; ctx.font = '600 34px Inter, sans-serif';
-    for (const s of trQuebra(ctx, l.n+'. '+l.nome, W - 2*M - 40)){ y += 44; ctx.fillText(s, M, y - 8); }
+    for (const s of trQuebra(ctx, l.n+' '+l.nome, W - 2*M - 40)){ y += 44; ctx.fillText(s, M, y - 8); }
     ctx.fillStyle = '#ecd3a3'; ctx.font = '400 28px Inter, sans-serif';
     for (const s of trQuebra(ctx, l.pr, W - 2*M - 40)){ y += 38; ctx.fillText(s, M + 34, y - 8); }
     if (l.obs){ ctx.fillStyle = '#9a8f80'; ctx.font = 'italic 400 26px Inter, sans-serif'; for (const s of trQuebra(ctx, l.obs, W - 2*M - 40)){ y += 36; ctx.fillText(s, M + 34, y - 8); } }
