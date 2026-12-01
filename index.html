@@ -1233,7 +1233,7 @@ function areaView(uid, f, avs){
     // treinos montados pelo Léo, separados em Musculação, Hyrox e Cardio
     const lista = (S.assignedList || []).filter(t => !isMusc(t) || (t.itens || []).length);
     treinosAluno(wrap, lista, S.sessoes);
-    wrap.append(el('button',{class:'link', style:'display:block;margin:0 0 14px;color:var(--mut);font-size:13px', text:'📓 Ver histórico (séries e cargas)', onclick:() => go('logbook')}));
+    wrap.append(el('button',{class:'link', style:'display:block;margin:0 0 14px;color:var(--mut);font-size:13px', text:'📓 Histórico completo (séries e cargas)', onclick:() => go('logbook')}));
   }
   const pi = planInfo(f);
   // plano
@@ -2385,11 +2385,17 @@ function treinosAluno(wrap, lista, sessoes){
         el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'▶ Registrar treino de hoje', onclick:() => beginTipo(t)})));
     }
   }
-  const feitos = (sessoes || []).filter(s => tab === 'musc' ? !s.tipo || s.tipo === 'musc' : s.tipo === tab).slice(0, 5);
-  if (tab !== 'musc' && feitos.length){
-    wrap.append(el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:6px 2px 8px', text:'Últimos treinos'}));
-    for (const s of feitos) wrap.append(el('div',{class:'card pad', style:'margin-bottom:8px'}, el('div',{class:'row'}, el('b',{text:fmtDate(s.date)}), el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:s.nome || ''})), el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:sessTipoTxt(s)})));
+  const feitos = (sessoes || []).filter(s => tab === 'musc' ? isMusc(s) : s.tipo === tab);
+  wrap.append(el('div',{class:'row', style:'margin:6px 2px 8px;align-items:center'}, el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase', text:'✅ Treinos concluídos'}),
+    feitos.length ? el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:feitos.length+(feitos.length === 1 ? ' treino' : ' treinos')}) : null));
+  if (!feitos.length) wrap.append(el('div',{class:'card pad mut', style:'margin-bottom:12px;font-size:13px', text:'Quando você salvar um treino, ele fica guardado aqui.'}));
+  for (const s of feitos.slice(0, 5)){
+    const n = (s.itens || []).length;
+    wrap.append(el('div',{class:'card pad', style:'margin-bottom:8px;cursor:pointer', onclick:() => verSessao(s)},
+      el('div',{class:'row'}, el('b',{text:fmtDate(s.date)}), el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:s.nome || ''})),
+      el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text: isMusc(s) ? n+(n === 1 ? ' exercício' : ' exercícios')+(s.duracaoMin ? ' · '+s.duracaoMin+' min' : '')+' · toque para ver' : sessTipoTxt(s)})));
   }
+  if (feitos.length > 5) wrap.append(el('button',{class:'link', style:'display:block;margin:0 0 12px', text:'Ver todos os '+feitos.length+' treinos concluídos →', onclick:() => go('logbook')}));
 }
 
 function libTipoView(wrap, tipo){
@@ -2678,7 +2684,7 @@ function logbookView(){
   const wrap = el('div');
   wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
     el('button',{class:'link', text:'← Plano', onclick:() => go('area')}),
-    el('h2',{text:'Meu logbook', style:'margin:0'}),
+    el('h2',{text: S.isOwner ? 'Meu logbook' : 'Treinos concluídos', style:'margin:0'}),
     el('button',{class:'btn ghost sm', style:'margin-left:auto;width:auto', text:'📈 Progresso', onclick:() => { S.progFor = null; go('progresso'); }})));
   const pend = (S.draft && S.draftKind !== 'coach') ? S.draft : loadDraft();
   if (pend && (pend.itens || []).length) wrap.append(el('button',{class:'btn', style:'margin:14px 0 0', text:'▶ Continuar treino em andamento', onclick:() => { S.draft = pend; S.draftKind = 'log'; go('logsess'); }}));
@@ -2697,12 +2703,23 @@ function logbookView(){
   wrap.append(sessList(list, true));
   return wrap;
 }
+// treino concluído: ver tudo o que foi feito
+function verSessao(s){
+  const body = el('div');
+  body.append(el('div',{class:'mut', style:'margin-bottom:10px', text:[fmtDate(s.date), s.duracaoMin ? s.duracaoMin+' min' : '', s.rpe ? 'esforço '+s.rpe : ''].filter(Boolean).join(' · ')}));
+  if (!isMusc(s)) body.append(el('div',{style:'font-size:14px', text:sessTipoTxt(s)}));
+  for (const i of (s.itens || [])) body.append(el('div',{style:'margin-top:10px'}, el('b',{text:(i.nome || exNome(i.ex))+uniTag(i), style:'font-size:14px'}), el('div',{class:'mut', style:'font-size:13px', text:fmtSets(i.sets || [], semPrep(i.ex))})));
+  if (s.obs) body.append(el('div',{class:'mut', style:'font-size:13px;margin-top:10px;white-space:pre-wrap', text:s.obs}));
+  if (S.isOwner && isMusc(s)) body.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:14px', text:'↻ Fazer este treino de novo', onclick:() => { closeSheet(); beginLog(sessAsTreino(s)); }}));
+  body.append(el('div',{style:'height:12px'}));
+  sheet('✅ '+(s.nome || 'Treino'), body);
+}
 function sessList(list, mine){
   const box = el('div');
   for (const s of list.slice(0, 60)){
     const itens = s.itens || [];
     box.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
-      el('div',{class:'row', ...(mine && isMusc(s) ? {style:'cursor:pointer', onclick:() => beginLog(sessAsTreino(s))} : {})}, el('b',{text:fmtDate(s.date)+(s.nome ? ' · '+s.nome : '')}), el('span',{class:'mut', style:'margin-left:auto', text: isMusc(s) ? itens.length+(itens.length===1?' exercício':' exercícios') : TIPO_INFO[tipoT(s)][0]})),
+      el('div',{class:'row', style:'cursor:pointer', onclick:() => verSessao(s)}, el('b',{text:fmtDate(s.date)+(s.nome ? ' · '+s.nome : '')}), el('span',{class:'mut', style:'margin-left:auto', text: isMusc(s) ? itens.length+(itens.length===1?' exercício':' exercícios') : TIPO_INFO[tipoT(s)][0]})),
       isMusc(s) ? null : el('div',{class:'mut', style:'font-size:13px;margin-top:8px', text:sessTipoTxt(s)}),
       ...itens.map(i => el('div',{style:'margin-top:10px'}, el('div',{text:(i.nome || exNome(i.ex))+uniTag(i)}), el('div',{class:'mut', style:'font-size:13px', text:fmtSets(i.sets || [])}))),
       mine ? el('div',{class:'row', style:'margin-top:10px'}, el('button',{class:'link', style:'color:var(--mut);font-size:13px;margin-left:auto', text:'apagar', onclick:() => confirmSheet('Apagar este treino?', 'O histórico de cargas deste dia some.', () => w(() => S.db.doc('sessoes/'+S.me+'/'+s.id).delete(), 'Treino apagado'))})) : null));
