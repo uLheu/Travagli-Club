@@ -1453,6 +1453,47 @@ function posesCard(avs){
     el('div',{class:'chips', style:'margin:8px 0 10px'}, ...poses.map(([k, l]) => el('button',{class:'chip'+(k === cur[0] ? ' on' : ''), text:l, onclick:() => { S.poseK = k; render(); }}))),
     el('div',{class:'row', style:'gap:8px;align-items:flex-start'}, pri ? lado(pri, 'Primeira') : null, lado(ult, pri ? 'Última' : 'Avaliação')));
 }
+// Léo coloca as fotos de pose de uma avaliação pelo celular
+function fotoLeve(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const r = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)); const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth*r); cv.height = Math.round(img.naturalHeight*r);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); cv.toBlob(b => b ? res(b) : rej(new Error('foto')), 'image/jpeg', 0.8); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('foto')); };
+    img.src = url;
+  });
+}
+function fotosAv(uid, a){
+  const fotos = {...(a.fotos || {})};
+  const lista = el('div');
+  const salvar = async () => { const {id:_i, ...dados} = a; await S.db.doc('fichas/'+uid+'/avs/'+a.id).set({...dados, fotos}); a.fotos = {...fotos}; };
+  const enviar = async (pose, file) => {
+    const path = 'avs/'+uid+'/'+a.id+'/'+pose+'.jpg';
+    const up = await FOTOS().upload(path, await fotoLeve(file), {contentType:'image/jpeg', upsert:true});
+    if (up.error) throw up.error;
+    urlCache.delete(path); fotos[pose] = path;
+  };
+  const desenha = () => lista.replaceChildren(...POSES.map(([k, l]) => {
+    const inp = el('input',{type:'file', accept:'image/*', style:'display:none', onchange: async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const ok = await w(async () => { await enviar(k, f); await salvar(); }, l+' salva ✓'); if (ok) desenha(); }});
+    return el('div',{class:'row', style:'gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)'},
+      el('div',{style:'width:64px;flex:none'}, fotos[k] ? fotoImg(fotos[k]) : el('div',{class:'pose-img mut', style:'font-size:22px;text-align:center;padding:16px 0', text:'＋'})),
+      el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:l}), el('div',{class:'mut', style:'font-size:12px', text: fotos[k] ? 'ok' : (k.startsWith('duplo') ? 'opcional (homens)' : 'sem foto')})),
+      el('button',{class:'btn ghost sm', style:'width:auto', text: fotos[k] ? 'Trocar' : 'Escolher', onclick:() => inp.click()}), inp,
+      fotos[k] ? el('button',{class:'link', style:'color:var(--mut);font-size:13px', text:'tirar', onclick: async () => { const ok = await w(async () => { await FOTOS().remove([fotos[k]]).catch(() => {}); delete fotos[k]; await salvar(); }, 'Foto tirada'); if (ok) desenha(); }}) : null);
+  }));
+  // várias de uma vez, na ordem: frente, lado, costas, outro lado, duplo frente, duplo costas
+  const multi = el('input',{type:'file', accept:'image/*', multiple:true, style:'display:none', onchange: async e => {
+    const fs = [...e.target.files].slice(0, 6); if (!fs.length) return;
+    const ok = await w(async () => { for (let i = 0; i < fs.length; i++) await enviar(POSES[i][0], fs[i]); await salvar(); }, fs.length+' fotos salvas ✓');
+    if (ok) desenha(); }});
+  desenha();
+  sheet('📸 Fotos · '+fmtDate(a.data), el('div',{},
+    el('div',{class:'mut', style:'font-size:13px;margin-bottom:8px', text:'Só o aluno e você veem. Escolha uma por uma, ou várias de uma vez na ordem: frente, lado, costas, outro lado (e duplo bíceps frente e costas nos homens).'}),
+    el('button',{class:'btn', style:'width:100%', text:'Escolher várias de uma vez', onclick:() => multi.click()}), multi,
+    lista, el('div',{style:'height:12px'})));
+}
 // todas as avaliações: tabela do histórico + detalhe de cada uma
 function verAv(a){
   const n = (v, d, u) => v == null ? '—' : fmt(v, d)+(u || '');
@@ -1585,8 +1626,9 @@ function fichaView(){
   const ac = el('div',{class:'card pad'}, el('div',{class:'row'}, el('div',{class:'nm', text:'Avaliações publicadas'}), el('button',{class:'btn sm', style:'margin-left:auto', text:'📥 Colar do app', onclick:() => pasteAv(id)})));
   if (avs == null) ac.append(el('div',{class:'mut', style:'padding-top:10px', text:'Carregando…'}));
   else if (!avs.length) ac.append(el('div',{class:'mut', style:'padding-top:10px;line-height:1.45', text:'Nenhuma ainda. No app de avaliação, abra a avaliação, toque em "Enviar para o Travagli Club", copie o código e cole aqui.'}));
-  else for (const a of avs.slice().reverse()) ac.append(el('div',{class:'pick'}, el('div',{}, el('div',{class:'nm', text:fmtDate(a.data)}), el('div',{class:'mut', text:fmt(a.peso,1)+' kg · '+fmt(a.pg,2)+'% gordura'})),
-    el('button',{class:'link', style:'margin-left:auto;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover a avaliação de '+fmtDate(a.data)+'?', 'Ela some da área do aluno. No app de avaliação ela continua salva.', async () => { await w(() => S.db.doc('fichas/'+id+'/avs/'+a.id).delete(), 'Avaliação removida'); await syncLastAv(id, avs.filter(x => x.id !== a.id)); })})));
+  else for (const a of avs.slice().reverse()) ac.append(el('div',{class:'pick'}, el('div',{}, el('div',{class:'nm', text:fmtDate(a.data)}), el('div',{class:'mut', text:fmt(a.peso,1)+' kg · '+fmt(a.pg,2)+'% gordura'+(a.fotos && Object.keys(a.fotos).length ? ' · 📸 '+Object.keys(a.fotos).length : '')})),
+    el('button',{class:'link', style:'margin-left:auto;font-size:13px;white-space:nowrap', text:'📸 fotos', onclick:() => fotosAv(id, a)}),
+    el('button',{class:'link', style:'margin-left:12px;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover a avaliação de '+fmtDate(a.data)+'?', 'Ela some da área do aluno. No app de avaliação ela continua salva.', async () => { await w(() => S.db.doc('fichas/'+id+'/avs/'+a.id).delete(), 'Avaliação removida'); await syncLastAv(id, avs.filter(x => x.id !== a.id)); })})));
   wrap.append(ac);
   wrap.append(el('div',{class:'card pad'}, el('div',{class:'nm', text:'🏋️ Treino'}), el('div',{style:'height:8px'}), treino,
     el('div',{class:'nm', style:'margin-top:16px', text:'🥗 Plano alimentar'}), el('div',{style:'height:8px'}), dieta,
