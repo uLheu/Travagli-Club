@@ -2223,7 +2223,8 @@ function coachBlock(d, it, idx){
   const num = (k, lbl) => sel(k, lbl, 3, 'Nenhuma');
   const uniBtn = el('button',{class:'chip'+(it.uni ? ' on' : ''), style:'margin-top:8px', text:'Unilateral', onclick:() => { it.uni = !it.uni; render(); }});
   const seguinte = d.itens[idx + 1];
-  const biBtn = seguinte ? el('button',{class:'chip'+(it.bi ? ' on' : ''), style:'margin-top:8px;margin-left:8px', text:'Bi-set com o próximo', onclick:() => { it.bi = !it.bi; render(); }}) : null;
+  const biBtn = seguinte ? el('button',{class:'chip'+(it.bi ? ' on' : ''), style:'margin-top:8px;margin-left:8px', text:'Liga ao próximo (bi/tri-set)', onclick:() => { it.bi = !it.bi; render(); }}) : null;
+  const grupoTag = setNome(d.itens, idx) ? el('span',{class:'mut', style:'font-size:12px;margin-left:8px', text:setNome(d.itens, idx)}) : null;
   const tempoOpts = [10,15,20,30,40,45,60,90];
   const tempoSel = el('div',{style:'flex:2'}, el('label',{text:'Segundos', style:'font-size:12px'}),
     el('select',{style:'width:100%', onchange: e => { it.rmin = +e.target.value; it.rmax = +e.target.value; }}, ...tempoOpts.map(n => el('option',{value:n, text:n+' s', selected: (+it.rmin || 0) === n}))));
@@ -2242,7 +2243,7 @@ function coachBlock(d, it, idx){
     semPrep(it.ex) ? null : el('button',{class:'link', style:'color:var(--mut);font-size:12px;white-space:nowrap', text: it.bloco === 'prep' ? '→ principal' : '→ preparação', onclick:() => { it.bloco = it.bloco === 'prep' ? 'main' : 'prep'; saveDraft(); render(); }}),
       el('button',{class:'link', style:'margin-left:auto;font-size:13px', text:'trocar', onclick:() => { S.retY = window.scrollY; S.swapIdx = idx; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}),
       el('button',{class:'link', style:'margin-left:14px;color:var(--mut);font-size:13px', text:'remover', onclick:() => { d.itens.splice(idx,1); render(); }})),
-    el('div',{class:'row', style:'flex-wrap:wrap'}, uniBtn, biBtn, tempoBtn), trab, semPrep(it.ex) ? null : prep, desc, pr);
+    el('div',{class:'row', style:'flex-wrap:wrap'}, uniBtn, biBtn, tempoBtn, grupoTag), trab, semPrep(it.ex) ? null : prep, desc, pr);
   return card;
 }
 // arrastar para reordenar: segure a alça e puxe para cima ou para baixo
@@ -3220,11 +3221,16 @@ function sessionView(){
   return wrap;
 }
 
-// exercício que faz dupla com o anterior ou com o seguinte (bi-set)
-function biPar(d, idx){
-  const x = (d && d.itens) || [];
-  return !!((x[idx] && x[idx].bi) || (idx > 0 && x[idx-1] && x[idx-1].bi));
+// tamanho do grupo ligado (bi-set = 2, tri-set = 3, 4+ = circuito)
+function setNome(x, i){
+  if (!x || !x[i]) return '';
+  let a = i, z = i;
+  while (a > 0 && x[a-1] && x[a-1].bi) a--;
+  while (z < x.length - 1 && x[z] && x[z].bi) z++;
+  const n = z - a + 1;
+  return n < 2 ? '' : n === 2 ? 'Bi-set' : n === 3 ? 'Tri-set' : 'Circuito ('+n+')';
 }
+function biPar(d, idx){ return setNome((d && d.itens) || [], idx); }
 // ===== Como fazer: foto ou desenho do exercício =====
 // Fotos: banco free-exercise-db (domínio público), início e fim lado a lado na mesma imagem (s:1).
 // Desenhos: RepDB (abdômen e mobilidade), um arquivo por posição (r:1); exige o crédito "Exercise data by RepDB".
@@ -3297,7 +3303,7 @@ function exBlock(d, it, idx){
       (S.isOwner ? el('button',{class:'link', style:'color:var(--mut)', text:'✕', 'aria-label':'Apagar série', onclick:() => { it.sets.splice(si, 1); if (!it.sets.some(x => !isWarm(x.t))) it.sets.push({r:'', kg:''}); saveDraft(); render(); }}) : null));
   });
   return el('div',{class:'card pad', style:'margin-top:10px'},
-    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · Bi-set' : ''), style:'flex:1'}), (EX_MIDIA[it.ex] ? el('button',{class:'link', style:'font-size:13px;white-space:nowrap;margin-left:8px', text:'Ver como fazer', onclick:() => verComoFazer(it.ex)}) : null),
+    el('div',{class:'row', style:'align-items:center'}, el('b',{text:exNome(it.ex)+uniTag(it)+(biPar(d, idx) ? ' · '+biPar(d, idx) : ''), style:'flex:1'}), (EX_MIDIA[it.ex] ? el('button',{class:'link', style:'font-size:13px;white-space:nowrap;margin-left:8px', text:'Ver como fazer', onclick:() => verComoFazer(it.ex)}) : null),
       el('button',{class:'link', style:'font-size:22px;line-height:1;padding:0 6px;color:var(--tx)', text:'…', 'aria-label':'Opções do exercício', onclick:() => exMenu(d, idx)})),
     (it.prescr || it.aq || it.ap || it.desc) ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Prescrito: '+prescrTxt(it)}) : null,
     el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: last ? 'Última vez ('+fmtDate(last.date).slice(0,5)+'): '+fmtSets(last.sets, MOB_IDS.has(it.ex))+((b => b && b.kg > Math.max(0, ...last.sets.map(x => +x.kg || 0)) ? ' · Maior carga: '+fmt(b.kg, b.kg % 1 ? 1 : 0)+' kg ('+fmtDate(b.date).slice(0,5)+')' : '')(bestOf(it.ex))) : 'Primeira vez com este exercício'}),

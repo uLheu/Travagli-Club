@@ -607,12 +607,12 @@ function trCard(b, it, idx){
   return el('div',{class:'card pad', style:'margin-bottom:10px'},
     el('div',{class:'row', style:'align-items:flex-start'},
       el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:(it.bloco === 'prep' ? '' : (idx - b.itens.filter(x => x.bloco === 'prep').length + 1)+'. ')+trNome(it.ex)}),
-        el('div',{class:'mut', text: trGrupo(it.ex) + (TR_LADO.has(it.ex) ? ' · cada lado' : '') + (it.bi && next ? ' · Bi-set com o próximo' : '')})),
+        el('div',{class:'mut', text: trGrupo(it.ex) + (TR_LADO.has(it.ex) ? ' · cada lado' : '') + (setNome(b.itens, idx) ? ' · '+setNome(b.itens, idx) : '')})),
       el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'↑', disabled: !mesmo(prev), onclick:() => mexe(-1)}),
       el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'↓', disabled: !mesmo(next), onclick:() => mexe(1)}),
       el('button',{class:'x', style:'width:30px;height:30px;font-size:14px', text:'✕', 'aria-label':'Remover', onclick:() => { b.itens.splice(idx, 1); trSalvar(); trRender(); }})),
     el('div',{class:'chips', style:'gap:6px;margin-top:10px'},
-      trSemPrep(it.ex) ? null : toggle('uni', 'Unilateral'), toggle('tempo', 'Por tempo'), next ? toggle('bi', 'Bi-set com o próximo') : null),
+      trSemPrep(it.ex) ? null : toggle('uni', 'Unilateral'), toggle('tempo', 'Por tempo'), next ? toggle('bi', 'Liga ao próximo (bi/tri-set)') : null),
     linha, prep, desc,
     el('input',{value:it.obs || '', placeholder:'Observação (opcional)', style:'margin-top:10px;padding:10px', oninput: e => { it.obs = e.target.value; trSalvar(); }}));
 }
@@ -643,6 +643,15 @@ function trPrescr(it){
   if (it.desc) p.push('desc. '+it.desc);
   return p.join(' · ');
 }
+// tamanho do grupo ligado (bi-set = 2, tri-set = 3, 4+ = circuito)
+function setNome(x, i){
+  if (!x || !x[i]) return '';
+  let a = i, z = i;
+  while (a > 0 && x[a-1] && x[a-1].bi) a--;
+  while (z < x.length - 1 && x[z] && x[z].bi) z++;
+  const n = z - a + 1;
+  return n < 2 ? '' : n === 2 ? 'Bi-set' : n === 3 ? 'Tri-set' : 'Circuito ('+n+')';
+}
 function trTexto(P){
   const out = ['*'+(P.nome || 'Planilha')+'*'+(P.aluna ? ' – '+P.aluna : '')];
   for (const b of P.blocos){
@@ -651,8 +660,8 @@ function trTexto(P){
     for (let i = 0; i < b.itens.length; i++){
       const it = b.itens[i], sec = it.bloco === 'prep' ? 'Preparação' : 'Parte principal';
       if (sec !== atual){ atual = sec; out.push('_'+sec+'_'); }
-      if (it.bloco !== 'prep') n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
-      out.push((it.bloco === 'prep' ? '• ' : n+'. ')+trNome(it.ex)+(bi ? ' (bi-set)' : '')+': '+trPrescr(it)+(it.obs ? ' – '+it.obs : ''));
+      if (it.bloco !== 'prep') n++; const bi = setNome(b.itens, i);
+      out.push((it.bloco === 'prep' ? '• ' : n+'. ')+trNome(it.ex)+(bi ? ' ('+bi.toLowerCase()+')' : '')+': '+trPrescr(it)+(it.obs ? ' – '+it.obs : ''));
     }
   }
   return out.join('\n');
@@ -671,8 +680,8 @@ async function trImagem(P, b){
   b.itens.forEach((it, i) => {
     const sec = it.bloco === 'prep' ? 'PREPARAÇÃO' : 'PARTE PRINCIPAL';
     if (sec !== atual){ atual = sec; linhas.push({sec}); }
-    if (it.bloco !== 'prep') n++; const bi = it.bi || (b.itens[i-1] && b.itens[i-1].bi);
-    linhas.push({n: it.bloco === 'prep' ? '•' : n+'.', nome: trNome(it.ex)+(bi ? '  · bi-set' : ''), pr: trPrescr(it), obs: it.obs || ''});
+    if (it.bloco !== 'prep') n++; const bi = setNome(b.itens, i);
+    linhas.push({n: it.bloco === 'prep' ? '•' : n+'.', nome: trNome(it.ex)+(bi ? '  · '+bi.toLowerCase() : ''), pr: trPrescr(it), obs: it.obs || ''});
   });
   ctx.font = '400 24px Inter, sans-serif';
   const perLs = P.periodizacao ? String(P.periodizacao).split('\n').flatMap(t => trQuebra(ctx, t, W - 2*M - 40)) : [];
