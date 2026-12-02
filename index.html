@@ -1329,7 +1329,18 @@ function fichaView(){
   const ini = el('input',{type:'date', value:f.inicio || ''}), fim = el('input',{type:'date', value:antigo ? addDays(f.inicio, 42) : (f.fim || '')});
   const pag = el('input',{type:'date', value:antigo ? (f.fim || '') : (f.pag || '')});
   const pagBox = el('div',{style:'margin-top:10px'}, el('label',{text:'Mensalidade vence em'}), pag);
-  const freq = el('input',{value:f.freq || '', maxlength:40, placeholder:'Ex.: 3x por semana, em dupla'});
+  // frequência por botões: 1x a 5x por semana + em dupla (vira o texto "3x por semana, em dupla")
+  const freq = el('input',{type:'hidden', value:f.freq || ''});
+  let vezes = +((String(f.freq || '').match(/(\d)\s*x/i) || [])[1]) || 0, dupla = /dupla/i.test(f.freq || '');
+  const freqBox = el('div');
+  const drawF = () => {
+    freq.value = [vezes ? vezes+'x por semana' : '', dupla ? 'em dupla' : ''].filter(Boolean).join(', ');
+    freqBox.replaceChildren(el('div',{class:'chips'},
+      ...[1,2,3,4,5].map(n => el('button',{class:'chip'+(vezes === n ? ' on' : ''), text:n+'x', onclick:() => { vezes = vezes === n ? 0 : n; drawF(); }})),
+      el('button',{class:'chip'+(dupla ? ' on' : ''), text:'👥 Em dupla', onclick:() => { dupla = !dupla; drawF(); }})),
+      el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text: freq.value ? freq.value : 'Toque para escolher'}));
+  };
+  drawF();
   const autoFim = () => { if (ini.value && tipo){ fim.value = addDays(ini.value, 42); pag.value = tipo === 'Personal' ? addDays(ini.value, 28) : ''; } };
   const drawT = () => { tch.replaceChildren(...['Personal','Consultoria'].map(t => el('button',{class:'chip'+(tipo===t?' on':''), text:t, onclick:() => { tipo = t; drawT(); autoFim(); }}))); pagBox.style.display = tipo === 'Personal' ? '' : 'none'; };
   drawT(); ini.addEventListener('change', autoFim);
@@ -1346,7 +1357,7 @@ function fichaView(){
   wrap.append(el('div',{class:'card pad'},
     el('div',{class:'nm', text:'Plano'}),
     el('label',{text:'Modalidade'}), tch,
-    el('label',{text:'Frequência / detalhes'}), freq,
+    el('label',{text:'Vezes por semana'}), freqBox,
     el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Início'}), ini), el('div',{style:'flex:1'}, el('label',{text:'Vencimento do treino'}), fim)),
     pagBox,
     el('div',{class:'mut', style:'margin-top:6px', text:'Calculado sozinho: o treino vence em 6 semanas (personal e consultoria); a mensalidade do personal, em 4 semanas. Dá para ajustar.'})));
