@@ -1271,6 +1271,7 @@ function areaView(uid, f, avs){
     const extra = [['IMC', last.imc, 1], ['Relação cintura/quadril', last.rcq, 2], ['Soma das dobras', last.soma, 1, ' mm']].filter(x => x[1] != null);
     if (extra.length) wrap.append(el('div',{class:'card pad'}, el('table',{class:'tbl'}, ...extra.map(([l,v,d,u]) => el('tr',{}, el('td',{text:l}), el('td',{class:'nm', text:fmt(v,d)+(u||'')}))))));
     if (avs.length > 1) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:4px', text:'📋 Ver todas as '+avs.length+' avaliações', onclick:() => todasAvs(avs)}));
+    wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:8px', text:'📄 Baixar PDF da avaliação', onclick:() => baixarAvPdf(last.nome || nick(uid), avs)}));
   }
   for (const [k, l, ic] of [['treino','Treino','🏋️'],['dieta','Plano alimentar','🥗'],['orient','Orientações do Léo','💬']]){
     if (!f[k]) continue;
@@ -1278,6 +1279,137 @@ function areaView(uid, f, avs){
   }
   if (!f.tipo && !pi && !last && !f.treino && !f.dieta && !f.orient && isMe) wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:'📋'}), 'Seu plano, treino, dieta e avaliações vão aparecer aqui quando o Léo publicar.'));
   return wrap;
+}
+
+// ---------- PDF da avaliação (o aluno baixa o dele) ----------
+async function pdfDeCanvases(canvases){
+  const enc = new TextEncoder(), partes = [], offs = [];
+  let tam = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; partes.push(b); tam += b.length; };
+  const jpgs = canvases.map(c => { const b64 = c.toDataURL('image/jpeg', 0.9).split(',')[1]; const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k); return {w:c.width, h:c.height, bytes}; });
+  const n = jpgs.length, obj = id => { offs[id] = tam; };
+  add('%PDF-1.4\n');
+  obj(1); add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  obj(2); add('2 0 obj\n<< /Type /Pages /Kids ['+jpgs.map((_, i) => (3 + i*3)+' 0 R').join(' ')+'] /Count '+n+' >>\nendobj\n');
+  jpgs.forEach((j, i) => {
+    const pg = 3 + i*3, ct = pg + 1, im = pg + 2, W = 595, H = Math.round(595 * j.h / j.w);
+    obj(pg); add(pg+' 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /Im'+i+' '+im+' 0 R >> >> /Contents '+ct+' 0 R >>\nendobj\n');
+    const cs = 'q '+W+' 0 0 '+H+' 0 0 cm /Im'+i+' Do Q';
+    obj(ct); add(ct+' 0 obj\n<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream\nendobj\n');
+    obj(im); add(im+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+j.w+' /Height '+j.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+j.bytes.length+' >>\nstream\n');
+    add(j.bytes); add('\nendstream\nendobj\n');
+  });
+  const total = 3 + n*3, xref = tam;
+  let t = 'xref\n0 '+total+'\n0000000000 65535 f \n';
+  for (let k = 1; k < total; k++) t += String(offs[k]).padStart(10, '0')+' 00000 n \n';
+  add(t + 'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(partes, {type:'application/pdf'});
+}
+function avPaginas(nome, avs){
+  const W = 1240, H = 1754, M = 80, C = {bg:'#05070b', card:'#0d1219', line:'#1f2a38', tx:'#eef3fb', mut:'#7f8ca0', acc:'#1f9fe3', acc2:'#6fd0ff', ok:'#30a46c', bad:'#e5484d', gold:'#ffd24a'};
+  const F = (w, s) => w+' '+s+'px Inter, system-ui, sans-serif';
+  const ord = [...avs].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  const last = ord[ord.length-1], prev = ord[ord.length-2], first = ord[0];
+  const nv = (v, d, u) => v == null ? '—' : fmt(v, d)+(u || '');
+  const nova = sub => {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+    const gl = g.createRadialGradient(W*0.9, 0, 0, W*0.9, 0, 800); gl.addColorStop(0, 'rgba(31,159,227,.28)'); gl.addColorStop(1, 'rgba(31,159,227,0)'); g.fillStyle = gl; g.fillRect(0, 0, W, H);
+    g.fillStyle = C.tx; g.font = F(800, 40); g.fillText('TRAVAGLI', M, 110); g.fillStyle = C.acc; g.fillText('CLUB', M + g.measureText('TRAVAGLI ').width, 110);
+    g.fillStyle = C.mut; g.font = F(600, 26); g.textAlign = 'right'; g.fillText(sub, W-M, 110); g.textAlign = 'left';
+    g.fillStyle = C.mut; g.font = F(600, 20); g.fillText('Léo Travagli · gerado em '+fmtDate(today()), M, H-60);
+    return {c, g};
+  };
+  const card = (g, x, y, w, h) => { g.fillStyle = C.card; rr(g, x, y, w, h, 22); g.fill(); };
+  const titulo = (g, t, y) => { g.fillStyle = C.acc2; g.font = F(700, 30); g.fillText(t, M, y); };
+  // gráfico de linha simples
+  const grafico = (g, x, y, w, h, nomeG, vals, d, u, menorMelhor) => {
+    card(g, x, y, w, h);
+    g.fillStyle = C.tx; g.font = F(700, 26); g.fillText(nomeG, x+28, y+48);
+    const pts = vals.filter(p => p.v != null); if (pts.length < 2){ g.fillStyle = C.mut; g.font = F(600, 22); g.fillText('Precisa de duas avaliações.', x+28, y+100); return; }
+    const dif = pts[pts.length-1].v - pts[0].v, bom = menorMelhor ? dif < 0 : dif > 0;
+    g.textAlign = 'right'; g.fillStyle = Math.abs(dif) < 0.05 ? C.mut : menorMelhor == null ? C.acc2 : bom ? C.ok : C.bad; g.font = F(800, 26); g.fillText((dif > 0 ? '+' : '')+fmt(dif, d)+u+' desde '+fmtDate(pts[0].data).slice(0,5)+'/'+fmtDate(pts[0].data).slice(6), x+w-28, y+48); g.textAlign = 'left';
+    const x0 = x+90, x1 = x+w-40, y0 = y+90, y1 = y+h-60;
+    const lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)), pad = (hi - lo) * 0.15 || 1;
+    const X = i => x0 + i*(x1-x0)/(pts.length-1), Y = v => y0 + (1 - (v - (lo-pad))/((hi+pad) - (lo-pad)))*(y1-y0);
+    g.strokeStyle = C.line; g.lineWidth = 2; g.fillStyle = C.mut; g.font = F(600, 18); g.textAlign = 'right';
+    for (let k = 0; k <= 2; k++){ const v = (lo-pad) + ((hi+pad)-(lo-pad))*k/2; g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x1, Y(v)); g.stroke(); g.fillText(fmt(v, d), x0-12, Y(v)+6); }
+    g.textAlign = 'left';
+    g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(i), Y(p.v)) : g.moveTo(X(i), Y(p.v))); g.strokeStyle = C.acc; g.lineWidth = 5; g.lineJoin = 'round'; g.stroke();
+    pts.forEach((p, i) => { g.beginPath(); g.arc(X(i), Y(p.v), i === pts.length-1 ? 9 : 6, 0, 7); g.fillStyle = i === pts.length-1 ? C.gold : C.acc2; g.fill(); });
+    g.fillStyle = C.mut; g.font = F(600, 18); g.fillText(fmtDate(pts[0].data), x0, y1+36); g.textAlign = 'right'; g.fillText(fmtDate(pts[pts.length-1].data), x1, y1+36); g.textAlign = 'left';
+  };
+  // tabela: linhas [rótulo, ...valores]
+  const tabela = (g, x, y, w, cab, linhas, semDestaque) => {
+    const rh = 50, lw = 300, cw = (w - lw - 40) / (cab.length - 1);
+    card(g, x, y, w, rh*(linhas.length+1) + 30);
+    g.font = F(700, 20); g.fillStyle = C.mut;
+    cab.forEach((t, i) => { if (!i) return; g.textAlign = 'right'; g.fillText(t, x + lw + cw*i, y+48); });
+    linhas.forEach((l, k) => {
+      const yy = y + 48 + rh*(k+1);
+      g.strokeStyle = C.line; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x+24, yy-34); g.lineTo(x+w-24, yy-34); g.stroke();
+      g.textAlign = 'left'; g.fillStyle = C.tx; g.font = F(600, 24); g.fillText(l[0], x+28, yy);
+      l.slice(1).forEach((v, i) => { g.textAlign = 'right'; const dz = i === l.length-2 && !semDestaque; g.fillStyle = dz ? C.tx : C.mut; g.font = F(dz ? 800 : 600, 24); g.fillText(v, x + lw + cw*(i+1), yy); });
+    });
+    g.textAlign = 'left';
+    return y + rh*(linhas.length+1) + 30;
+  };
+  const pags = [];
+  // página 1: resumo e evolução
+  { const {c, g} = nova('Avaliação física');
+    g.fillStyle = C.tx; g.font = F(800, 64); g.fillText(nome, M, 230);
+    g.fillStyle = C.mut; g.font = F(600, 26); g.fillText('Avaliação de '+fmtDate(last.data)+(prev ? ' · comparada com '+fmtDate(prev.data) : '')+(last.proto ? ' · '+last.proto : ''), M, 280);
+    const bw = (W - 2*M - 3*24)/4;
+    [['Peso', last.peso, prev?.peso, 1, ' kg', null], ['% Gordura', last.pg, prev?.pg, 2, '%', true], ['Massa magra', last.kgM, prev?.kgM, 1, ' kg', false], ['Massa gorda', last.kgG, prev?.kgG, 1, ' kg', true]].forEach(([l, v, p, d, u, menor], i) => {
+      const x = M + i*(bw+24); card(g, x, 320, bw, 170);
+      g.fillStyle = C.mut; g.font = F(600, 22); g.fillText(l, x+24, 362);
+      g.fillStyle = C.tx; g.font = F(800, 40); g.fillText(nv(v, d, u), x+24, 418);
+      if (v != null && p != null){ const df = v - p, bom = menor == null ? null : menor ? df < 0 : df > 0;
+        g.fillStyle = Math.abs(df) < 0.005 || bom == null ? C.mut : bom ? C.ok : C.bad; g.font = F(700, 22); g.fillText((df > 0 ? '+' : '')+fmt(df, d)+u, x+24, 462); }
+    });
+    grafico(g, M, 530, W-2*M, 380, '% de gordura', ord.map(a => ({data:a.data, v:a.pg})), 1, '%', true);
+    grafico(g, M, 940, W-2*M, 380, 'Peso', ord.map(a => ({data:a.data, v:a.peso})), 1, ' kg', null);
+    const ex = [['IMC', nv(last.imc, 1)], ['Relação cintura/quadril', nv(last.rcq, 2)], ['Soma das dobras', nv(last.soma, 0, ' mm')]];
+    card(g, M, 1350, W-2*M, 230);
+    ex.forEach(([l, v], i) => { const yy = 1410 + i*60; g.fillStyle = C.tx; g.font = F(600, 26); g.fillText(l, M+28, yy); g.textAlign = 'right'; g.font = F(800, 26); g.fillText(v, W-M-28, yy); g.textAlign = 'left'; });
+    pags.push(c);
+  }
+  // página 2: perímetros, dobras e histórico
+  { const {c, g} = nova('Medidas');
+    const comp = [first !== last && first !== prev ? first : null, prev, last].filter(Boolean);
+    const cab = ['', ...comp.map(a => fmtDate(a.data))];
+    titulo(g, 'Perímetros (cm)', 200);
+    const per = PERIM.map(([k, l, bi]) => [l+(bi ? ' (média)' : ''), ...comp.map(a => { const v = pv(a, k); return v == null ? '—' : fmt(v, 1); })]).filter(l => l.slice(1).some(v => v !== '—'));
+    let y = tabela(g, M, 225, W-2*M, cab, per);
+    titulo(g, 'Dobras cutâneas (mm)', y + 70);
+    const dob = DOBRAS.map(([k, l]) => [l, ...comp.map(a => { const v = parseFloat(String((a.dobras || {})[k] ?? '').replace(',', '.')); return isFinite(v) ? fmt(v, 0) : '—'; })]).filter(l => l.slice(1).some(v => v !== '—'));
+    y = tabela(g, M, y + 95, W-2*M, cab, dob);
+    pags.push(c);
+  }
+  // página 3: histórico completo (até 7 por tabela)
+  if (ord.length > 2){
+    const {c, g} = nova('Histórico');
+    let y = 200;
+    for (let i = Math.max(0, ord.length - 14); i < ord.length; i += 7){
+      const bl = ord.slice(i, i+7);
+      titulo(g, 'Histórico de avaliações', y);
+      y = tabela(g, M, y + 25, W-2*M, ['', ...bl.map(a => fmtDate(a.data).slice(0, 5)+'/'+fmtDate(a.data).slice(6))],
+        [['Peso (kg)', a => a.peso, 1], ['% Gordura', a => a.pg, 1], ['M. magra (kg)', a => a.kgM, 1], ['M. gorda (kg)', a => a.kgG, 1], ['Cintura (cm)', a => pv(a, 'cintura'), 1], ['Abdômen (cm)', a => pv(a, 'abd'), 1], ['Quadril (cm)', a => pv(a, 'quadril'), 1]]
+          .map(([l, f, d]) => [l, ...bl.map(a => { const v = f(a); return v == null ? '—' : fmt(v, d); })]), i + 7 < ord.length) + 60;
+    }
+    pags.push(c);
+  }
+  return pags;
+}
+async function baixarAvPdf(nome, avs){
+  toast('Gerando o PDF…');
+  try {
+    const blob = await pdfDeCanvases(avPaginas(nome, avs));
+    const arq = 'Avaliação física - '+nome+'.pdf';
+    const file = new File([blob], arq, {type:'application/pdf'});
+    if (navigator.canShare && navigator.canShare({files:[file]})){ try { await navigator.share({files:[file], title:arq}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = arq; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  } catch (e) { toast('Não consegui gerar o PDF.'); }
 }
 
 // todas as avaliações: tabela do histórico + detalhe de cada uma
