@@ -2696,7 +2696,7 @@ function logbookView(){
   wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
     el('button',{class:'link', text:'← Plano', onclick:() => go('area')}),
     el('h2',{text: S.isOwner ? 'Meu logbook' : 'Treinos concluídos', style:'margin:0'}),
-    el('button',{class:'btn ghost sm', style:'margin-left:auto;width:auto', text:'📈 Progresso', onclick:() => { S.progFor = null; go('progresso'); }})));
+    S.isOwner ? el('button',{class:'btn ghost sm', style:'margin-left:auto;width:auto', text:'📈 Progresso', onclick:() => { S.progFor = null; go('progresso'); }}) : null));
   const pend = (S.draft && S.draftKind !== 'coach') ? S.draft : loadDraft();
   if (pend && (pend.itens || []).length) wrap.append(el('button',{class:'btn', style:'margin:14px 0 0', text:'▶ Continuar treino em andamento', onclick:() => { S.draft = pend; S.draftKind = 'log'; go('logsess'); }}));
   if (S.isOwner){
@@ -2986,6 +2986,128 @@ function exBlock(d, it, idx){
 
 // ---------- progresso ----------
 function weekStart(ds){ const [y,m,dd] = ds.split('-').map(Number); const wd = (new Date(y, m-1, dd).getDay() + 6) % 7; return addDays(ds, -wd); }
+// ---------- evolução de carga (só o Léo vê; gera imagem para mandar ao aluno) ----------
+// por exercício: maior carga de trabalho de cada treino, em ordem de data
+function evolucoes(list){
+  const m = new Map();
+  for (const s of list || []){
+    for (const it of (s.itens || [])){
+      const ws = (it.sets || []).filter(x => !isWarm(x.t) && +x.kg > 0); if (!ws.length) continue;
+      const kg = Math.max(...ws.map(x => +x.kg)), r = Math.max(...ws.filter(x => +x.kg === kg).map(x => +x.r || 0));
+      const e = m.get(it.ex) || {ex:it.ex, nome:it.nome || exNome(it.ex), pts:[]};
+      const prev = e.pts.find(p => p.date === s.date);
+      if (prev){ if (kg > prev.kg){ prev.kg = kg; prev.r = r; } } else e.pts.push({date:s.date || today(), kg, r});
+      m.set(it.ex, e);
+    }
+  }
+  const out = [];
+  for (const e of m.values()){
+    e.pts.sort((a,b) => a.date.localeCompare(b.date));
+    e.ini = e.pts[0].kg; e.max = Math.max(...e.pts.map(p => p.kg)); e.ult = e.pts[e.pts.length-1].kg;
+    e.dif = e.max - e.ini; e.pct = e.ini ? e.dif / e.ini * 100 : 0;
+    out.push(e);
+  }
+  return out.sort((a,b) => b.pts.length - a.pts.length || b.pct - a.pct);
+}
+const kgTxt = v => fmt(v, v % 1 ? 1 : 0)+' kg';
+// gráfico em SVG (linha da carga + área + pontos)
+function evolSvg(e, W, H){
+  const ns = 'http://www.w3.org/2000/svg', mk = (t, a) => { const n = document.createElementNS(ns, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
+  const svg = mk('svg', {viewBox:'0 0 '+W+' '+H, width:'100%', style:'display:block'});
+  const pts = e.pts, pl = 40, pr = 14, pt = 22, pb = 26;
+  const lo = Math.floor(Math.min(...pts.map(p => p.kg)) * 0.9), hi = Math.ceil(Math.max(...pts.map(p => p.kg)) * 1.05) || 1;
+  const X = i => pts.length === 1 ? (pl + W - pr)/2 : pl + i*(W - pl - pr)/(pts.length - 1);
+  const Y = v => pt + (1 - (v - lo)/((hi - lo) || 1)) * (H - pt - pb);
+  for (let k = 0; k <= 3; k++){ const v = lo + (hi - lo)*k/3, y = Y(v);
+    svg.append(mk('line', {x1:pl, x2:W-pr, y1:y, y2:y, stroke:'#1f2a38', 'stroke-width':1}));
+    const t = mk('text', {x:pl-6, y:y+4, 'text-anchor':'end', fill:'#7f8ca0', 'font-size':11}); t.textContent = Math.round(v); svg.append(t); }
+  const d = pts.map((p, i) => (i ? 'L' : 'M')+X(i).toFixed(1)+' '+Y(p.kg).toFixed(1)).join(' ');
+  const grad = mk('linearGradient', {id:'gEv', x1:0, x2:0, y1:0, y2:1});
+  grad.append(mk('stop', {offset:'0', 'stop-color':'#1f9fe3', 'stop-opacity':'.35'}), mk('stop', {offset:'1', 'stop-color':'#1f9fe3', 'stop-opacity':'0'}));
+  const defs = mk('defs', {}); defs.append(grad); svg.append(defs);
+  if (pts.length > 1) svg.append(mk('path', {d:d+' L'+X(pts.length-1)+' '+(H-pb)+' L'+X(0)+' '+(H-pb)+' Z', fill:'url(#gEv)'}));
+  svg.append(mk('path', {d, fill:'none', stroke:'#1f9fe3', 'stroke-width':3, 'stroke-linejoin':'round', 'stroke-linecap':'round'}));
+  const iMax = pts.findIndex(p => p.kg === e.max);
+  pts.forEach((p, i) => svg.append(mk('circle', {cx:X(i), cy:Y(p.kg), r: i === iMax ? 5.5 : 3.5, fill: i === iMax ? '#ffd24a' : '#6fd0ff', stroke:'#05070b', 'stroke-width':1.5})));
+  const lab = (i, txt, col) => { const t = mk('text', {x:X(i), y:Y(pts[i].kg)-10, 'text-anchor': i === 0 && pts.length > 1 ? 'start' : i === pts.length-1 && pts.length > 1 ? 'end' : 'middle', fill:col, 'font-size':12, 'font-weight':700}); t.textContent = txt; svg.append(t); };
+  lab(iMax, kgTxt(e.max), '#ffd24a'); if (iMax !== 0) lab(0, kgTxt(e.ini), '#eef3fb');
+  const dt = (i, anc) => { const t = mk('text', {x:X(i), y:H-8, 'text-anchor':anc, fill:'#7f8ca0', 'font-size':11}); t.textContent = fmtDate(pts[i].date).slice(0,5); svg.append(t); };
+  dt(0, pts.length > 1 ? 'start' : 'middle'); if (pts.length > 1) dt(pts.length-1, 'end');
+  return svg;
+}
+function evolCard(uid, list){
+  const evs = evolucoes(list);
+  const card = el('div',{class:'card pad'}, el('div',{class:'row', style:'align-items:center'}, el('div',{class:'nm', text:'📈 Evolução de carga'}), el('span',{class:'mut', style:'margin-left:auto;font-size:11px', text:'só você vê'})));
+  if (!evs.length){ card.append(el('div',{class:'mut', style:'margin-top:8px', text:'Ainda sem cargas registradas.'})); return card; }
+  const cur = evs.find(e => e.ex === S.evolEx) || evs[0];
+  card.append(el('div',{class:'chips', style:'margin-top:10px;max-height:110px;overflow:auto'}, ...evs.map(e => el('button',{class:'chip'+(e === cur ? ' on' : ''), text:e.nome, onclick:() => { S.evolEx = e.ex; render(); }}))));
+  card.append(el('div',{class:'rec', style:'grid-template-columns:1fr 1fr 1fr;margin:12px 0 6px'},
+    el('div',{}, el('b',{text:kgTxt(cur.ini)}), el('span',{text:'início ('+fmtDate(cur.pts[0].date).slice(0,5)+')'})),
+    el('div',{}, el('b',{text:kgTxt(cur.max), style:'color:var(--gold)'}), el('span',{text:'maior carga'})),
+    el('div',{}, el('b',{text:(cur.dif > 0 ? '+' : '')+fmt(cur.pct, 0)+'%', style:'color:'+(cur.dif > 0 ? '#30a46c' : 'var(--tx)')}), el('span',{text:(cur.dif > 0 ? '+' : '')+kgTxt(cur.dif)}))));
+  card.append(cur.pts.length > 1 ? evolSvg(cur, 360, 190) : el('div',{class:'mut', style:'font-size:13px;margin:6px 0', text:'Só um treino com este exercício até agora — o gráfico aparece a partir do segundo.'}));
+  const top = evs.filter(e => e.pts.length > 1 && e.dif > 0).sort((a,b) => b.pct - a.pct).slice(0, 5);
+  if (top.length){
+    card.append(el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:14px 0 6px', text:'Maiores evoluções'}));
+    for (const e of top) card.append(el('div',{class:'row', style:'font-size:14px;padding:5px 0;border-top:1px solid var(--line)'},
+      el('span',{text:e.nome, style:'flex:1;min-width:0'}), el('span',{class:'mut', text:kgTxt(e.ini)+' → '+kgTxt(e.max)}), el('b',{style:'color:#30a46c;margin-left:10px;min-width:48px;text-align:right', text:'+'+fmt(e.pct, 0)+'%'})));
+  }
+  card.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'📤 Gerar imagem para mandar ao aluno', onclick:() => evolImagem(uid, evs, cur)}));
+  return card;
+}
+// imagem 1080 × 1350 (formato do Instagram/WhatsApp), com a marca
+async function evolImagem(uid, evs, cur){
+  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#05070b'; g.fillRect(0, 0, W, H);
+  const glow = g.createRadialGradient(W*0.85, 0, 0, W*0.85, 0, 700); glow.addColorStop(0, 'rgba(31,159,227,.35)'); glow.addColorStop(1, 'rgba(31,159,227,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  const F = (w, s) => w+' '+s+'px Inter, system-ui, sans-serif';
+  g.fillStyle = '#eef3fb'; g.font = F(800, 44); g.fillText('TRAVAGLI', 70, 110); g.fillStyle = '#1f9fe3'; g.fillText('CLUB', 70 + g.measureText('TRAVAGLI ').width, 110);
+  g.fillStyle = '#7f8ca0'; g.font = F(600, 28); g.fillText('Evolução de carga', 70, 160);
+  g.fillStyle = '#eef3fb'; g.font = F(800, 64); g.fillText(nick(uid), 70, 250);
+  g.fillStyle = '#6fd0ff'; g.font = F(700, 40); g.fillText(cur.nome, 70, 320);
+  // destaques
+  const box = (x, val, lab, col) => { g.fillStyle = '#0d1219'; rr(g, x, 360, 300, 150, 24); g.fill(); g.fillStyle = col; g.font = F(800, 52); g.fillText(val, x+28, 440); g.fillStyle = '#7f8ca0'; g.font = F(600, 24); g.fillText(lab, x+28, 482); };
+  box(70, kgTxt(cur.ini), 'início · '+fmtDate(cur.pts[0].date).slice(0,5), '#eef3fb');
+  box(390, kgTxt(cur.max), 'maior carga', '#ffd24a');
+  box(710, (cur.dif > 0 ? '+' : '')+fmt(cur.pct, 0)+'%', (cur.dif > 0 ? '+' : '')+kgTxt(cur.dif), cur.dif > 0 ? '#30a46c' : '#eef3fb');
+  // gráfico
+  g.fillStyle = '#0d1219'; rr(g, 70, 540, 940, 430, 28); g.fill();
+  if (cur.pts.length > 1){
+    const pts = cur.pts, x0 = 150, x1 = 970, y0 = 600, y1 = 910;
+    const lo = Math.floor(Math.min(...pts.map(p => p.kg))*0.9), hi = Math.ceil(Math.max(...pts.map(p => p.kg))*1.05);
+    const X = i => x0 + i*(x1-x0)/(pts.length-1), Y = v => y0 + (1 - (v-lo)/((hi-lo) || 1))*(y1-y0);
+    g.strokeStyle = '#1f2a38'; g.lineWidth = 2; g.fillStyle = '#7f8ca0'; g.font = F(600, 22); g.textAlign = 'right';
+    for (let k = 0; k <= 3; k++){ const v = lo + (hi-lo)*k/3; g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x1, Y(v)); g.stroke(); g.fillText(String(Math.round(v)), x0-16, Y(v)+8); }
+    const ar = g.createLinearGradient(0, y0, 0, y1); ar.addColorStop(0, 'rgba(31,159,227,.4)'); ar.addColorStop(1, 'rgba(31,159,227,0)');
+    g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(i), Y(p.kg)) : g.moveTo(X(i), Y(p.kg))); g.lineTo(X(pts.length-1), y1); g.lineTo(X(0), y1); g.closePath(); g.fillStyle = ar; g.fill();
+    g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(i), Y(p.kg)) : g.moveTo(X(i), Y(p.kg))); g.strokeStyle = '#1f9fe3'; g.lineWidth = 7; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
+    const iMax = pts.findIndex(p => p.kg === cur.max);
+    pts.forEach((p, i) => { g.beginPath(); g.arc(X(i), Y(p.kg), i === iMax ? 13 : 8, 0, 7); g.fillStyle = i === iMax ? '#ffd24a' : '#6fd0ff'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#0d1219'; g.stroke(); });
+    g.textAlign = iMax === pts.length-1 ? 'right' : 'center'; g.fillStyle = '#ffd24a'; g.font = F(800, 30); g.fillText(kgTxt(cur.max), X(iMax), Y(cur.max)-26);
+    g.fillStyle = '#7f8ca0'; g.font = F(600, 22); g.textAlign = 'left'; g.fillText(fmtDate(pts[0].date).slice(0,5), x0, 950); g.textAlign = 'right'; g.fillText(fmtDate(pts[pts.length-1].date).slice(0,5), x1, 950);
+    g.textAlign = 'left';
+  }
+  // outras evoluções
+  const top = evs.filter(e => e !== cur && e.pts.length > 1 && e.dif > 0).sort((a,b) => b.pct - a.pct).slice(0, 4);
+  if (top.length){
+    g.fillStyle = '#7f8ca0'; g.font = F(700, 24); g.fillText('OUTRAS EVOLUÇÕES', 70, 1030);
+    top.forEach((e, k) => { const y = 1080 + k*52; g.fillStyle = '#eef3fb'; g.font = F(600, 30); g.fillText(e.nome.length > 30 ? e.nome.slice(0, 29)+'…' : e.nome, 70, y);
+      g.textAlign = 'right'; g.fillStyle = '#7f8ca0'; g.font = F(600, 26); g.fillText(kgTxt(e.ini)+' → '+kgTxt(e.max), 860, y); g.fillStyle = '#30a46c'; g.font = F(800, 30); g.fillText('+'+fmt(e.pct, 0)+'%', 1010, y); g.textAlign = 'left'; });
+  }
+  g.fillStyle = '#7f8ca0'; g.font = F(600, 22); g.textAlign = 'right'; g.fillText('Léo Travagli · '+fmtDate(today()), 1010, 1310); g.textAlign = 'left';
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const url = URL.createObjectURL(blob), nome = 'Evolução - '+nick(uid)+'.png';
+  const file = new File([blob], nome, {type:'image/png'});
+  const pode = navigator.canShare && navigator.canShare({files:[file]});
+  sheet('Imagem da evolução', el('div',{},
+    el('img',{src:url, style:'width:100%;border-radius:14px;display:block'}),
+    pode ? el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'📤 Enviar (WhatsApp…)', onclick:() => navigator.share({files:[file], title:nome}).catch(() => {})}) : null,
+    el('button',{class:'btn ghost', style:'width:100%;margin-top:8px', text:'⬇ Baixar imagem', onclick:() => { const a = el('a',{href:url, download:nome}); document.body.append(a); a.click(); a.remove(); }}),
+    el('div',{style:'height:12px'})));
+}
+
 function progressView(){
   const uid = S.progFor || S.me; const mine = uid === S.me;
   const list = mine ? (S.sessoes || []) : (S.fichaSessoes || []);
@@ -3024,6 +3146,7 @@ function progressView(){
     el('div',{}, el('b',{text:String(treinos)}), el('span',{text:'treinos na semana'})),
     el('div',{}, el('b',{text:String(series)}), el('span',{text:'séries de trabalho'})),
     el('div',{}, el('b',{text: vol >= 1000 ? fmt(vol/1000, 1)+' t' : fmt(vol, 0)+' kg'}), el('span',{text:'volume (kg × reps)'}))));
+  if (S.isOwner) wrap.append(evolCard(uid, list));
   const gc = el('div',{class:'card pad'}, el('div',{class:'nm', text:'Séries por grupo muscular · esta semana'}));
   const gl = [...grupos.entries()].sort((a,b) => b[1] - a[1]);
   if (!gl.length) gc.append(el('div',{class:'mut', style:'margin-top:8px', text:'Nenhuma série registrada nesta semana ainda.'}));
