@@ -73,3 +73,4 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 - **Remada DY Row (máquina):** multiarticular. Sentado, puxa os pegadores de cima para baixo e para trás, com o cotovelo junto ao corpo: extensão do ombro e flexão do cotovelo (ênfase no latíssimo).
 - **Voador na máquina (pegadores, braço mais aberto) e peck deck (cotovelo flexionado no apoio):** uniarticulares. Nos dois o movimento é de adução horizontal do ombro; o cotovelo fica parado.
 - **Extensão no banco 45° (posterior e glúteo):** uniarticular. Com a coluna neutra o movimento é só de extensão do quadril (glúteo máximo e isquiotibiais); a lombar trabalha isometricamente. Diferente da hiperextensão lombar, em que a ênfase é a extensão da coluna.
+- **Levantamento terra sumô:** multiarticular. Base larga e pés para fora: extensão de quadril e joelho com mais adutores e quadríceps e tronco mais vertical que o terra convencional.
