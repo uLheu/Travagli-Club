@@ -1285,7 +1285,8 @@ function alunosView(){
   wrap.append(el('h2',{text:'Alunos'}), el('div',{class:'mut', style:'margin:-6px 2px 12px', text:'Só você vê esta aba. Toque num aluno para lançar plano, avaliação, treino e dieta.'}),
     el('div',{class:'row', style:'gap:8px;margin-bottom:12px'},
       el('button',{class:'btn ghost sm', style:'flex:1', text:'📚 Biblioteca de treinos', onclick:() => { S.libMode = null; S.draft = null; go('biblio'); }}),
-      el('button',{class:'btn ghost sm', style:'flex:1', text:'🔬 Acervo de artigos', onclick:() => go('acervo')})));
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'🔬 Acervo de artigos', onclick:() => go('acervo')})),
+    el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'📥 Importar avaliações (vários alunos)', onclick:() => importarAvs()}));
   const ids = [...S.members.keys()].filter(id => id !== S.me);
   if (!ids.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:'👥'}), 'Quando seus alunos entrarem no app, eles aparecem aqui.')); return wrap; }
   const order = id => { const f = S.fichas.get(id); const pi = planInfo(f), pg = pagInfo(f); return Math.min(pi ? pi.left : 99999, pg ? pg.left : 99999); };
@@ -1381,6 +1382,68 @@ function fichaView(){
 async function syncLastAv(id, avs){
   const cur = S.fichas.get(id) || {}; const last = avs.map(a => a.data).sort().pop() || null;
   if (cur.lastAv !== last) await w(() => S.db.doc('fichas/'+id).set({...cur, lastAv:last}));
+}
+// ---------- importar avaliações em lote (app de avaliação → Club) ----------
+const normNome = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').trim();
+function palpiteAluno(nome, ids){
+  const salvo = ids.find(id => (S.fichas.get(id) || {}).avNome === nome); if (salvo) return salvo;
+  const n = normNome(nome), w1 = n.split(/\s+/)[0];
+  const exato = ids.filter(id => normNome(nick(id)) === n || normNome(nick(id)).split(/\s+/)[0] === w1 && normNome(nick(id)).length > 2);
+  if (exato.length === 1) return exato[0];
+  const pre = ids.filter(id => { const k = normNome(nick(id)).split(/\s+/)[0]; return k.length >= 2 && w1.startsWith(k); });
+  return pre.length === 1 ? pre[0] : '';
+}
+function importarAvs(){
+  const ids = [...S.members.keys()].filter(id => id !== S.me).sort((a,b) => nick(a).localeCompare(nick(b)));
+  const ta = el('textarea',{rows:4, placeholder:'Cole aqui os códigos TRAVAGLI-AV… (de vários alunos de uma vez)'});
+  const arq = el('input',{type:'file', accept:'.txt,text/plain', style:'display:none', onchange: async e => { const f = e.target.files[0]; if (f){ ta.value = await f.text(); montar(); } }});
+  const lista = el('div'), pub = el('button',{class:'btn', style:'width:100%;margin-top:12px;display:none'});
+  let grupos = [];
+  const montar = () => {
+    const b = parseAvBatch(ta.value);
+    const m = new Map(); for (const av of b.ok){ const g = m.get(av.nome) || []; g.push(av); m.set(av.nome, g); }
+    grupos = [...m.entries()].map(([nome, avs]) => ({nome, avs, uid:palpiteAluno(nome, ids)})).sort((x, y) => x.nome.localeCompare(y.nome));
+    // o mesmo aluno do Club apareceu para dois nomes (ex.: duas Larissas): deixa você escolher
+    for (const g of grupos) if (g.uid && grupos.filter(x => x.uid === g.uid).length > 1 && !(S.fichas.get(g.uid) || {}).avNome) g.dup = true;
+    for (const g of grupos) if (g.dup) g.uid = '';
+    lista.replaceChildren();
+    if (!grupos.length){ pub.style.display = 'none'; if (ta.value.trim()) lista.append(el('div',{class:'mut', style:'margin-top:8px', text:'Não encontrei nenhum código válido.'})); return; }
+    lista.append(el('div',{class:'mut', style:'font-size:13px;margin:10px 0 4px', text:b.ok.length+' avaliações de '+grupos.length+' alunos. Confira para quem vai cada uma:'}));
+    for (const g of grupos){
+      const sel = el('select',{style:'width:100%', onchange: e => { g.uid = e.target.value; atual(); }},
+        el('option',{value:'', text:'— não importar —', selected:!g.uid}), ...ids.map(id => el('option',{value:id, text:nick(id), selected:g.uid === id})));
+      lista.append(el('div',{style:'padding:10px 0;border-top:1px solid var(--line)'},
+        el('div',{class:'row'}, el('b',{text:g.nome}), el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:g.avs.length+(g.avs.length === 1 ? ' avaliação' : ' avaliações')+' · última '+fmtDate(g.avs[g.avs.length-1].data)})), sel));
+    }
+    atual();
+  };
+  const atual = () => {
+    const usados = grupos.filter(g => g.uid), n = usados.reduce((a, g) => a + g.avs.length, 0);
+    const dup = usados.some((g, i) => usados.findIndex(x => x.uid === g.uid) !== i);
+    pub.style.display = '';
+    pub.disabled = !n || dup;
+    pub.textContent = dup ? 'Tem aluno do Club escolhido duas vezes' : n ? 'Publicar '+n+' avaliações em '+usados.length+(usados.length === 1 ? ' aluno' : ' alunos') : 'Escolha pelo menos um aluno';
+  };
+  pub.onclick = async () => {
+    const usados = grupos.filter(g => g.uid); let feitos = 0, total = usados.reduce((a, g) => a + g.avs.length, 0);
+    pub.disabled = true;
+    const ok = await w(async () => {
+      for (const g of usados){
+        for (const av of g.avs){
+          const ref = av.src ? S.db.doc('fichas/'+g.uid+'/avs/'+av.src) : S.db.collection('fichas/'+g.uid+'/avs').doc();
+          await ref.set({...av, pub:Date.now()}); feitos++; pub.textContent = 'Publicando '+feitos+' de '+total+'…';
+        }
+        const cur = S.fichas.get(g.uid) || {};
+        const last = [cur.lastAv, ...g.avs.map(a => a.data)].filter(Boolean).sort().pop();
+        await S.db.doc('fichas/'+g.uid).set({...cur, lastAv:last, avNome:g.nome});
+      }
+    }, total+' avaliações publicadas ✓');
+    if (ok) closeSheet(); else { pub.disabled = false; atual(); }
+  };
+  ta.addEventListener('input', montar);
+  sheet('📥 Importar avaliações', el('div',{},
+    el('div',{class:'mut', style:'font-size:13px;margin-bottom:8px', text:'Cole o código (ou escolha o arquivo .txt). O app liga cada avaliação ao aluno certo; da próxima vez ele já lembra.'}),
+    ta, el('button',{class:'btn ghost sm', style:'margin-top:8px', text:'📄 Escolher arquivo', onclick:() => arq.click()}), arq, lista, pub, el('div',{style:'height:12px'})));
 }
 function parseAvCode(txt){
   const m = String(txt || '').replace(/\s+/g,'').match(/TRAVAGLI-AV:([A-Za-z0-9+/=]+)/);
