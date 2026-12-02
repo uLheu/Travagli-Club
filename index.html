@@ -1270,6 +1270,7 @@ function areaView(uid, f, avs){
       el('table',{class:'tbl'}, el('tr',{}, el('th',{text:''}), prev ? el('th',{text:fmtDate(prev.data).slice(0,5)}) : null, el('th',{text:fmtDate(last.data).slice(0,5)}), prev ? el('th',{text:'Dif.'}) : null), ...rows)));
     const extra = [['IMC', last.imc, 1], ['Relação cintura/quadril', last.rcq, 2], ['Soma das dobras', last.soma, 1, ' mm']].filter(x => x[1] != null);
     if (extra.length) wrap.append(el('div',{class:'card pad'}, el('table',{class:'tbl'}, ...extra.map(([l,v,d,u]) => el('tr',{}, el('td',{text:l}), el('td',{class:'nm', text:fmt(v,d)+(u||'')}))))));
+    if (avs.length > 1) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:4px', text:'📋 Ver todas as '+avs.length+' avaliações', onclick:() => todasAvs(avs)}));
   }
   for (const [k, l, ic] of [['treino','Treino','🏋️'],['dieta','Plano alimentar','🥗'],['orient','Orientações do Léo','💬']]){
     if (!f[k]) continue;
@@ -1277,6 +1278,34 @@ function areaView(uid, f, avs){
   }
   if (!f.tipo && !pi && !last && !f.treino && !f.dieta && !f.orient && isMe) wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:'📋'}), 'Seu plano, treino, dieta e avaliações vão aparecer aqui quando o Léo publicar.'));
   return wrap;
+}
+
+// todas as avaliações: tabela do histórico + detalhe de cada uma
+function verAv(a){
+  const n = (v, d, u) => v == null ? '—' : fmt(v, d)+(u || '');
+  const linhas = [['Peso', n(a.peso, 1, ' kg')], ['% Gordura', n(a.pg, 2, '%')], ['Massa magra', n(a.kgM, 1, ' kg')], ['Massa gorda', n(a.kgG, 1, ' kg')], ['IMC', n(a.imc, 1)], ['Relação cintura/quadril', n(a.rcq, 2)], ['Soma das dobras', n(a.soma, 1, ' mm')], ['Protocolo', a.proto || '—']];
+  const per = PERIM.map(([k, l, bi]) => { const v = pv(a, k); return v == null ? null : el('tr',{}, el('td',{text:l+(bi ? ' (média)' : '')}), el('td',{class:'nm', text:fmt(v, 1)+' cm'})); }).filter(Boolean);
+  const dob = DOBRAS.map(([k, l]) => { const v = parseFloat(String((a.dobras || {})[k] ?? '').replace(',', '.')); return isFinite(v) ? el('tr',{}, el('td',{text:l}), el('td',{class:'nm', text:fmt(v, 0)+' mm'})) : null; }).filter(Boolean);
+  sheet('Avaliação de '+fmtDate(a.data), el('div',{},
+    el('table',{class:'tbl'}, ...linhas.map(([l, v]) => el('tr',{}, el('td',{text:l}), el('td',{class:'nm', text:v})))),
+    per.length ? el('div',{class:'nm', style:'margin:14px 0 4px', text:'Perímetros'}) : null, per.length ? el('table',{class:'tbl'}, ...per) : null,
+    dob.length ? el('div',{class:'nm', style:'margin:14px 0 4px', text:'Dobras'}) : null, dob.length ? el('table',{class:'tbl'}, ...dob) : null,
+    el('div',{style:'height:12px'})));
+}
+function todasAvs(avs){
+  const lista = [...avs].sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  const cols = [...avs].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  const lin = [['Peso', a => a.peso, 1], ['% Gordura', a => a.pg, 1], ['M. magra', a => a.kgM, 1], ['Cintura', a => pv(a, 'cintura'), 1], ['Abdômen', a => pv(a, 'abd'), 1], ['Quadril', a => pv(a, 'quadril'), 1]];
+  const tab = el('div',{style:'overflow-x:auto;margin:0 -4px'}, el('table',{class:'tbl', style:'min-width:'+Math.max(100, 70 + cols.length*62)+'px'},
+    el('tr',{}, el('th',{text:''}), ...cols.map(a => el('th',{text:fmtDate(a.data)}))),
+    ...lin.map(([l, f, d]) => el('tr',{}, el('td',{text:l}), ...cols.map(a => { const v = f(a); return el('td',{class:'nm', text: v == null ? '—' : fmt(v, d)}); })))));
+  sheet('📋 Todas as avaliações', el('div',{},
+    el('div',{class:'mut', style:'font-size:12px;margin-bottom:6px', text:'Arraste a tabela para o lado para ver todas as datas.'}), tab,
+    el('div',{class:'nm', style:'margin:16px 0 6px', text:'Toque para ver tudo de uma avaliação'}),
+    ...lista.map(a => el('div',{class:'pick', style:'cursor:pointer', onclick:() => { closeSheet(); verAv(a); }},
+      el('div',{style:'flex:1'}, el('div',{class:'nm', text:fmtDate(a.data)}), el('div',{class:'mut', style:'font-size:12px', text:[a.peso != null ? fmt(a.peso, 1)+' kg' : '', a.pg != null ? fmt(a.pg, 2)+'% gordura' : ''].filter(Boolean).join(' · ')})),
+      el('span',{class:'mut', text:'›'}))),
+    el('div',{style:'height:12px'})));
 }
 
 // ---------- modo treinador ----------
