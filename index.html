@@ -715,14 +715,15 @@ function loadPhoto(id, holder){
   }, {rootMargin:'400px'});
   io.observe(holder);
 }
-function compress(file){
+function compress(file, hd){
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file); const img = new Image();
     img.onload = () => {
-      const max = 900; let w = img.naturalWidth, h = img.naturalHeight;
+      const max = hd ? 1600 : 900; let w = img.naturalWidth, h = img.naturalHeight;
       const r = Math.min(1, max / Math.max(w, h)); w = Math.round(w*r); h = Math.round(h*r);
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
       cv.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+      if (hd){ let q = .88, out = cv.toDataURL('image/jpeg', q); while (out.length > 1100000 && q > .6){ q -= .06; out = cv.toDataURL('image/jpeg', q); } res(out); return; }
       let q = .78, out = cv.toDataURL('image/jpeg', q);
       while (out.length > 190000 && q > .35){ q -= .08; out = cv.toDataURL('image/jpeg', q); }
       if (out.length > 240000){ const c2 = document.createElement('canvas'); c2.width = w/1.5|0; c2.height = h/1.5|0; c2.getContext('2d').drawImage(cv,0,0,c2.width,c2.height); out = c2.toDataURL('image/jpeg', .6); }
@@ -928,7 +929,7 @@ function openCheckin(){
   const onPick = inp => async () => {
     const f = inp.files && inp.files[0]; if (!f) return;
     drop.replaceChildren(el('div',{class:'mut',text:'Preparando foto…'}));
-    try { photo = await compress(f); drop.replaceChildren(el('img',{src:photo, alt:'Prévia'})); }
+    try { photo = await compress(f, true); drop.replaceChildren(el('img',{src:photo, alt:'Prévia'})); }
     catch(e){ toast('Não consegui ler essa foto. Tente outra.'); if (!photo) empty(); else drop.replaceChildren(el('img',{src:photo, alt:'Prévia'})); }
     inp.value = ''; upd();
   };
@@ -969,7 +970,7 @@ function openCheckin(){
       const path = 'checkins/'+S.me+'/'+ref.id+'.jpg';
       const blob = await (await fetch(photo)).blob();
       const up = await FOTOS().upload(path, blob, {contentType:'image/jpeg', upsert:true}).catch(e => ({error:e}));
-      if (up && !up.error) data.st = path; else await S.db.doc('photos/'+ref.id).set({d:photo, u:S.me});
+      if (up && !up.error) data.st = path; else { photo = await compress(await (await fetch(photo)).blob()); await S.db.doc('photos/'+ref.id).set({d:photo, u:S.me}); }
       await ref.set(data);
     });
     if (ok){
@@ -1805,7 +1806,7 @@ async function getPhoto(id){
 }
 async function storyBlob(k){
   const B = BRAND, W = 1080, H = 1920;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
   try { await document.fonts.ready; await document.fonts.load('700 60px "'+B.font+'"'); } catch(e){}
   const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0, B.bg1); g.addColorStop(1, B.bg2); ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
   const rg = ctx.createRadialGradient(W, 0, 10, W, 0, 900); rg.addColorStop(0, B.glow); rg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = rg; ctx.fillRect(0,0,W,H);
@@ -1841,7 +1842,7 @@ async function storyBlob(k){
   });
   if (pos){ ctx.textAlign = 'center'; ctx.fillStyle = B.tx; ctx.font = '500 34px Inter, sans-serif'; ctx.fillText(pos.name+' · '+pos.pts+(pos.pts===1?' ponto':' pontos'), W/2, by+bh+90); ctx.textAlign = 'left'; }
   ctx.textAlign = 'center'; ctx.fillStyle = B.mut; ctx.font = '600 34px Inter, sans-serif'; ctx.fillText(B.tag, W/2, H-56); ctx.textAlign = 'left';
-  return await new Promise(res => cv.toBlob(res, 'image/jpeg', .9));
+  return await new Promise(res => cv.toBlob(res, 'image/jpeg', .95));
 }
 function offerStory(k){
   const go2 = el('button',{class:'btn', text:'📸 Criar story do treino', onclick:() => openStory(k)});
