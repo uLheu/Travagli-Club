@@ -1219,7 +1219,13 @@ const DOBRAS = [['tri','Tríceps'],['axi','Axilar'],['pei','Peitoral'],['esc','E
 const pv = (av, k) => { const p = av.perim || {}; const n = x => { const v = parseFloat(String(x ?? '').replace(',','.')); return isFinite(v) ? v : null; };
   if (p[k] != null && p[k] !== '') return n(p[k]); const d = n(p[k+'D']), e = n(p[k+'E']); return d != null && e != null ? (d+e)/2 : (d ?? e); };
 // fichas de personal salvas antes da mudança: o "vencimento" era a mensalidade (4 sem); o treino passa a 6 semanas
-function fichaN(f){ return f && f.tipo === 'Personal' && f.pag === undefined && f.inicio ? {...f, pag:f.fim || null, fim:addDays(f.inicio, 42)} : f; }
+function fichaN(f){
+  if (!f) return f;
+  let g = f.tipo === 'Personal' && f.pag === undefined && f.inicio ? {...f, pag:f.fim || null, fim:addDays(f.inicio, 42)} : f;
+  // o treino novo começa no dia da avaliação: avaliação mais nova que o início vira o início (vence em 6 semanas)
+  if (g.lastAv && (!g.inicio || g.lastAv > g.inicio)) g = {...g, inicio:g.lastAv, fim:addDays(g.lastAv, 42)};
+  return g;
+}
 function pagInfo(f){
   f = fichaN(f);
   if (!f || f.tipo !== 'Personal' || !f.pag) return null;
@@ -1277,7 +1283,7 @@ function areaView(uid, f, avs){
       el('div',{class:'mut', text:'Seu acompanhamento com o Léo'}),
       el('div',{class:'row', style:'align-items:flex-end;margin-top:6px'},
         el('div',{}, el('div',{class:'big', style:'font-size:34px', text:f.tipo || 'Plano'}), f.freq ? el('div',{class:'mut', text:f.freq}) : null),
-        pi ? el('div',{style:'margin-left:auto;text-align:right'}, el('div',{class:'nm '+pi.cls, text:pi.lbl}), el('div',{class:'mut', text:(f.inicio?fmtDate(f.inicio)+' a ':'até ')+fmtDate(fichaN(f).fim)})) : null),
+        pi ? el('div',{style:'margin-left:auto;text-align:right'}, el('div',{class:'nm '+pi.cls, text:pi.lbl}), el('div',{class:'mut', text:(fichaN(f).inicio?fmtDate(fichaN(f).inicio)+' a ':'até ')+fmtDate(fichaN(f).fim)})) : null),
       pi && pi.total ? el('div',{class:'bar'}, el('i',{style:'width:'+Math.round(pi.done/pi.total*100)+'%'})) : null));
   }
   const last = avs[avs.length-1], prev = avs[avs.length-2];
@@ -1585,7 +1591,8 @@ function fichaView(){
   let tipo = f.tipo || '';
   const tch = el('div',{class:'chips'});
   const antigo = f.tipo === 'Personal' && f.pag === undefined && f.inicio; // ficha antiga: o vencimento era a mensalidade
-  const ini = el('input',{type:'date', value:f.inicio || ''}), fim = el('input',{type:'date', value:antigo ? addDays(f.inicio, 42) : (f.fim || '')});
+  const fN = fichaN(f), pelaAv = !!(f.lastAv && (!f.inicio || f.lastAv > f.inicio));
+  const ini = el('input',{type:'date', value:fN.inicio || ''}), fim = el('input',{type:'date', value:(antigo || pelaAv) ? addDays(fN.inicio, 42) : (f.fim || '')});
   const pag = el('input',{type:'date', value:antigo ? (f.fim || '') : (f.pag || '')});
   const pagBox = el('div',{style:'margin-top:10px'}, el('label',{text:'Mensalidade vence em'}), pag);
   // frequência por botões: 1x a 5x por semana + em dupla (vira o texto "3x por semana, em dupla")
@@ -1619,7 +1626,7 @@ function fichaView(){
     el('label',{text:'Vezes por semana'}), freqBox,
     el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Início'}), ini), el('div',{style:'flex:1'}, el('label',{text:'Vencimento do treino'}), fim)),
     pagBox,
-    el('div',{class:'mut', style:'margin-top:6px', text:'Calculado sozinho: o treino vence em 6 semanas (personal e consultoria); a mensalidade do personal, em 4 semanas. Dá para ajustar.'})));
+    el('div',{class:'mut', style:'margin-top:6px', text:'Calculado sozinho: o início é o dia da última avaliação, e o treino vence 6 semanas depois (personal e consultoria); a mensalidade do personal, em 4 semanas. Dá para ajustar.'})));
   // treinos montados (caderno do aluno), em ordem A, B, C...
   const trs = comLetra(S.fichaTreinos || []).sort(byNome);
   wrap.append(el('div',{class:'card pad'}, el('div',{class:'nm', text:'🏋️ Treinos no caderno do aluno'}),
