@@ -473,7 +473,9 @@ async function boot(){
     if (S.isOwner && !S.cleaned){ S.cleaned = true; cleanupPhotos(); }
   }, onErr);
   db.collection('groups').onSnapshot(snap => {
-    S.groups = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    const todos = snap.docs.map(d => ({id:d.id, ...d.data()}));
+    S.groups = todos.filter(x => x.kind !== 'desafio');
+    S.gChallenges = todos.filter(x => x.kind === 'desafio');
     schedule();
   }, onErr);
   if (S.isOwner){
@@ -637,7 +639,10 @@ function avatar(id, cls){
 
 // ---------- logic ----------
 function chStatus(c){ const t = today(); return t < c.start ? 'up' : t > c.end ? 'end' : 'on'; }
-function activeChallenges(){ return S.challenges.filter(c => chStatus(c) === 'on').sort((a,b) => a.end.localeCompare(b.end)); }
+// desafios do Léo + desafios criados dentro dos grupos (só aparecem para quem participa)
+function allCh(){ return [...S.challenges, ...(S.gChallenges || []).filter(c => S.isOwner || (c.members || []).includes(S.me) || c.by === S.me)]; }
+function podeEditarCh(c){ return S.isOwner || (c.kind === 'desafio' && c.by === S.me); }
+function activeChallenges(){ return allCh().filter(c => chStatus(c) === 'on').sort((a,b) => a.end.localeCompare(b.end)); }
 function participants(c){ return c.everyone ? [...S.members.keys()] : (c.members || []).filter(id => S.members.has(id)); }
 function inCh(c, id){ return c.everyone || (c.members || []).includes(id); }
 function userDates(id, from, to){
@@ -872,7 +877,7 @@ function postCard(k){
       el('div',{class:'acts'}, likeBtn, cmBtn,
         k.u === S.me ? (() => { const b = el('button',{'aria-label':'Story para o Instagram', title:'Story', onclick:() => openStory(k)}); b.innerHTML = ICON.share; return b; })() : null,
         (k.u === S.me || S.isOwner) ? el('button',{style:'color:var(--mut);font-size:13px', text:'Apagar', onclick:() => delCheckin(k)}) : null)));
-  if (k.ch) { card.classList.add('ch-post'); card.prepend(el('div',{class:'ch-tag', text:'🏆 '+((S.challenges.find(c => c.id === k.ch) || {}).name || 'Desafio')})); }
+  if (k.ch) { card.classList.add('ch-post'); card.prepend(el('div',{class:'ch-tag', text:'🏆 '+((allCh().find(c => c.id === k.ch) || {}).name || 'Desafio')})); }
   if (k.cap) card.append(el('div',{class:'cap', text:k.cap}));
   return card;
 }
@@ -1029,7 +1034,7 @@ function grpTab(){
 }
 function chRankView(){
   const wrap = el('div');
-  const list = S.challenges.slice().sort((a,b) => { const o = {on:0, up:1, end:2}; return o[chStatus(a)] - o[chStatus(b)] || b.start.localeCompare(a.start); });
+  const list = allCh().sort((a,b) => { const o = {on:0, up:1, end:2}; return o[chStatus(a)] - o[chStatus(b)] || b.start.localeCompare(a.start); });
   if (!list.length){
     wrap.append(el('div',{class:'empty'}, el('div',{class:'big',text:'🏆'}),
       S.isOwner ? 'Crie o primeiro desafio na aba Desafios para o ranking começar.' : 'O Léo ainda não criou um desafio. Logo logo começa!'));
@@ -1063,6 +1068,7 @@ function chHeader(c){
   return el('div',{class:'card pad'},
     el('div',{class:'ch-st st-'+s, text: s==='on'?'● Em andamento':s==='up'?'Em breve':'Encerrado'}),
     el('h3',{text:c.name, style:'margin-top:6px;font-size:18px'}),
+    c.kind === 'desafio' ? el('div',{class:'mut', style:'font-size:13px;margin-top:2px', text:'👥 '+(((S.groups.find(x => x.id === c.group) || {}).name) || 'Grupo')+' · criado por '+nick(c.by)}) : null,
     el('div',{class:'mut',text:fmtDate(c.start)+' a '+fmtDate(c.end)+' · '+total+' dias · '+participants(c).length+' participantes'}),
     c.desc ? el('p',{style:'margin:10px 0 0;line-height:1.45;white-space:pre-wrap', text:c.desc}) : null,
     el('div',{class:'bar'}, el('i',{style:'width:'+Math.round(done/total*100)+'%'})),
@@ -1118,7 +1124,17 @@ function groupsView(){
     el('div',{class:'chips', style:'margin-top:12px'}, ...[['week','Semana'],['month','Mês'],['all','Geral']].map(([k,l]) => el('button',{class:'chip'+(S.gPeriod===k?' on':''), text:l, onclick:() => { S.gPeriod = k; render(); }}))),
     el('div',{class:'row', style:'gap:8px;margin-top:12px'},
       el('button',{class:'btn sm', style:'flex:1', text:'+ Chamar alguém', onclick:() => inviteTo(g)}),
-      el('button',{class:'btn sm ghost', style:'flex:1', text:'Ver feed do grupo', onclick:() => { S.feedGroup = g.id; go('feed'); }}))));
+      el('button',{class:'btn sm ghost', style:'flex:1', text:'Ver feed do grupo', onclick:() => { S.feedGroup = g.id; go('feed'); }})),
+    el('button',{class:'btn sm ghost', style:'width:100%;margin-top:8px', text:'🏆 Criar desafio no grupo', onclick:() => editChallenge(null, g)})));
+  const desG = (S.gChallenges || []).filter(c => c.group === g.id && chStatus(c) !== 'end').sort((a,b) => a.start.localeCompare(b.start));
+  for (const c of desG){
+    const hc = chHeader(c);
+    hc.append(el('div',{class:'row', style:'margin-top:12px;gap:8px'},
+      inCh(c, S.me) ? el('span',{class:'badge acc', text:'Você está nesse'}) : el('span',{class:'badge', text:'Você não participa'}),
+      el('button',{class:'btn sm ghost', style:'margin-left:auto', text:'Ver ranking', onclick:() => { S.rankCh = c.id; go('rank'); }}),
+      podeEditarCh(c) ? el('button',{class:'btn sm ghost', text:'Editar', onclick:() => editChallenge(c)}) : null));
+    wrap.append(hc);
+  }
   const card = el('div',{class:'card'});
   let pos = 0, last = null;
   rows.forEach((r, i) => {
@@ -1886,7 +1902,7 @@ function chalView(){
   const groups = [['on','Em andamento'],['up','Em breve'],['end','Encerrados']];
   let any = false;
   for (const [k, lbl] of groups){
-    const cs = S.challenges.filter(c => chStatus(c) === k).sort((a,b) => k==='end' ? b.end.localeCompare(a.end) : a.start.localeCompare(b.start));
+    const cs = allCh().filter(c => chStatus(c) === k).sort((a,b) => k==='end' ? b.end.localeCompare(a.end) : a.start.localeCompare(b.start));
     if (!cs.length) continue; any = true;
     wrap.append(el('div',{class:'mut', style:'margin:14px 2px 8px;font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.6px', text:lbl}));
     for (const c of cs){
@@ -1896,7 +1912,7 @@ function chalView(){
       const foot = el('div',{class:'row', style:'margin-top:12px;gap:8px;flex-wrap:wrap'},
         mine ? el('span',{class:'badge acc', text: me>=0 ? 'Você: '+st[me].pts+' pts' : 'Participando'}) : el('span',{class:'badge', text:'Você não está neste desafio'}),
         el('button',{class:'btn sm ghost', style:'margin-left:auto', text:'Ver ranking', onclick:() => { S.rankCh = c.id; go('rank'); }}),
-        S.isOwner ? el('button',{class:'btn sm ghost', text:'Editar', onclick:() => editChallenge(c)}) : null);
+        podeEditarCh(c) ? el('button',{class:'btn sm ghost', text:'Editar', onclick:() => editChallenge(c)}) : null);
       card.append(foot);
       wrap.append(card);
     }
@@ -1912,17 +1928,28 @@ function chalView(){
   }
   return wrap;
 }
-function editChallenge(c){
+function editChallenge(c, grupo){
   const isNew = !c;
   const t = today();
-  c = c || {name:'', desc:'', start:t, end:addDays(t, 29), everyone:true, members:[]};
+  c = c || {name:'', desc:'', start:t, end:addDays(t, 29), everyone:!grupo, members:grupo ? (grupo.members || []).slice() : []};
+  const gId = grupo ? grupo.id : c.group, gObj = gId ? S.groups.find(x => x.id === gId) : null;
+  const doGrupo = !!gId;
   const name = el('input',{value:c.name, maxlength:50, placeholder:'Ex.: Desafio 30 dias de dezembro'});
   const desc = el('textarea',{rows:3, maxlength:500, placeholder:'Regras, prêmio, recado para os alunos… (opcional)'}); desc.value = c.desc || '';
   const start = el('input',{type:'date', value:c.start});
   const end = el('input',{type:'date', value:c.end});
-  let everyone = !!c.everyone; const sel = new Set(c.members || []);
+  let everyone = !doGrupo && !!c.everyone; const sel = new Set(c.members || []);
   const who = el('div');
   const drawWho = () => {
+    if (doGrupo){
+      const pool = ((gObj && gObj.members) || c.members || []).filter(id => S.members.has(id));
+      who.replaceChildren(el('div',{class:'mut', style:'margin-bottom:6px', text:'Quem do grupo participa:'}), ...pool.sort((a,b) => nick(a).localeCompare(nick(b))).map(id => {
+        const cb = el('input',{type:'checkbox'}); cb.checked = sel.has(id);
+        cb.addEventListener('change', () => cb.checked ? sel.add(id) : sel.delete(id));
+        return el('label',{class:'pick', style:'margin:0;color:var(--tx);font-size:15px;font-weight:500'}, cb, avatar(id,'sm'), el('span',{text:nick(id)}));
+      }));
+      return;
+    }
     who.replaceChildren(
       el('div',{class:'chips'}, el('button',{class:'chip'+(everyone?' on':''), text:'Todos os alunos', onclick:() => { everyone = true; drawWho(); }}),
         el('button',{class:'chip'+(!everyone?' on':''), text:'Escolher quem participa', onclick:() => { everyone = false; drawWho(); }})),
@@ -1941,20 +1968,24 @@ function editChallenge(c){
     if (!start.value || !end.value || end.value < start.value) return toast('Confira as datas');
     if (!everyone && !sel.size) return toast('Escolha pelo menos um participante');
     save.disabled = true;
+    if (doGrupo && sel.size < 2) return toast('Escolha pelo menos 2 participantes');
     const data = {name:n.slice(0,50), desc:desc.value.trim().slice(0,500), start:start.value, end:end.value, everyone, members:everyone ? [] : [...sel], updated:Date.now()};
-    const ref = isNew ? S.db.collection('challenges').doc() : S.db.doc('challenges/'+c.id);
+    if (doGrupo){ data.kind = 'desafio'; data.group = gId; data.by = c.by || S.me; data.everyone = false; }
+    const col = doGrupo ? 'groups' : 'challenges';
+    const ref = isNew ? S.db.collection(col).doc() : S.db.doc(col+'/'+c.id);
     const ok = await w(() => ref.set(data), isNew ? 'Desafio criado! 🏆' : 'Desafio salvo');
     save.disabled = false;
     if (ok){ closeSheet(); S.rankCh = ref.id; }
   }});
   const body = el('div',{},
+    doGrupo ? el('div',{class:'badge acc', style:'margin-bottom:8px', text:'👥 Desafio do grupo '+((gObj && gObj.name) || '')}) : null,
     el('label',{text:'Nome do desafio'}), name,
     el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Início'}), start), el('div',{style:'flex:1'}, el('label',{text:'Fim'}), end)),
     el('label',{text:'Participantes'}), who,
     el('label',{text:'Descrição'}), desc,
     el('div',{class:'mut', style:'margin:12px 0;line-height:1.45', text:'Pontuação: 1 ponto por dia com check-in (com foto) dentro das datas do desafio.'}),
     save,
-    !isNew ? el('button',{class:'btn danger', style:'margin-top:10px', text:'Excluir desafio', onclick:() => confirmSheet('Excluir "'+c.name+'"?', 'Os check-ins continuam no feed; só o desafio e o ranking dele somem.', () => w(() => S.db.doc('challenges/'+c.id).delete(), 'Desafio excluído'))}) : null);
+    !isNew ? el('button',{class:'btn danger', style:'margin-top:10px', text:'Excluir desafio', onclick:() => confirmSheet('Excluir "'+c.name+'"?', 'Os check-ins continuam no feed; só o desafio e o ranking dele somem.', () => w(() => S.db.doc((c.kind === 'desafio' ? 'groups/' : 'challenges/')+c.id).delete(), 'Desafio excluído'))}) : null);
   sheet(isNew ? 'Novo desafio' : 'Editar desafio', body);
 }
 
@@ -1988,7 +2019,7 @@ function userView(id){
       el('div',{class:'stat'}, el('b',{text:days}), el('span',{text:'dias treinados'}))),
     el('div',{class:'card pad'}, el('div',{class:'nm',text:'Últimos 7 dias'}), week));
   // challenges of this user
-  const chs = S.challenges.filter(c => chStatus(c) !== 'up' && inCh(c, id)).sort((a,b) => b.end.localeCompare(a.end)).slice(0,4);
+  const chs = allCh().filter(c => chStatus(c) !== 'up' && inCh(c, id)).sort((a,b) => b.end.localeCompare(a.end)).slice(0,4);
   if (chs.length){
     const cc = el('div',{class:'card'});
     for (const c of chs){
