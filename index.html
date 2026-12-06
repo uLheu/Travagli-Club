@@ -2170,6 +2170,13 @@ function planosBiblioteca(){
   for (const t of (S.biblio || [])) if (t.plano){ if (!m.has(t.plano)) m.set(t.plano, []); m.get(t.plano).push(t); }
   return [...m.values()].map(g => g.sort((a,b) => (a.letra||'Z').localeCompare(b.letra||'Z')));
 }
+// troca a ordem de dois blocos; as letras ficam em ordem (A, B, C…), o conteúdo é que muda de lugar
+function trocaBloco(P, i, j){
+  const li = P.blocos[i].letra, lj = P.blocos[j].letra;
+  [P.blocos[i], P.blocos[j]] = [P.blocos[j], P.blocos[i]];
+  P.blocos[i].letra = li; P.blocos[j].letra = lj;
+  savePlanState(); render();
+}
 // copia os blocos de uma planilha da biblioteca para a planilha do aluno
 function addPlanoBiblioteca(g){
   const P = S.plan; if (!P) return;
@@ -2213,7 +2220,9 @@ function planView(){
     el('div',{class:'mut', style:'font-size:12px;margin-top:6px', text:b.itens.length+' exercícios'}),
     el('div',{class:'row', style:'gap:14px;margin-top:8px;align-items:center'},
       el('button',{class:'link', text:'Escolher exercícios', onclick:() => editBloco(i)}),
-      el('button',{class:'link', style:'margin-left:auto;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover o bloco '+b.letra+'?', 'Ele some da planilha quando você enviar.', () => { if (b.docId) P.removed.push(b.docId); P.blocos.splice(i,1); render(); }, 'Remover')})))));
+      i > 0 ? el('button',{class:'link', style:'margin-left:auto;font-size:18px', text:'↑', 'aria-label':'Subir bloco', onclick:() => trocaBloco(P, i, i-1)}) : null,
+      i < P.blocos.length-1 ? el('button',{class:'link', style:(i > 0 ? '' : 'margin-left:auto;')+'font-size:18px', text:'↓', 'aria-label':'Descer bloco', onclick:() => trocaBloco(P, i, i+1)}) : null,
+      el('button',{class:'link', style:(P.blocos.length > 1 ? '' : 'margin-left:auto;')+'color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover o bloco '+b.letra+'?', 'Ele some da planilha quando você enviar.', () => { if (b.docId) P.removed.push(b.docId); P.blocos.splice(i,1); render(); }, 'Remover')})))));
   wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:6px', text:'＋ Novo bloco ('+proxLetraPlano(P.blocos)+')', onclick:() => { P.blocos.push({docId:null, letra:proxLetraPlano(P.blocos), nome:'', itens:[]}); render(); }}));
   if (!P.lib){
     if (S.planPick){
