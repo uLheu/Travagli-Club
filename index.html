@@ -1828,43 +1828,67 @@ async function getPhoto(id){
   try { const v = await fotoDoCheckin(id); S.photos.set(id, v); return v; } catch(e){ return null; }
 }
 async function storyBlob(k){
-  const B = BRAND, W = 1080, H = 1920;
+  const B = BRAND, W = 1080, H = 1920, F = '"'+B.font+'", sans-serif';
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
-  try { await document.fonts.ready; await document.fonts.load('700 60px "'+B.font+'"'); } catch(e){}
-  const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0, B.bg1); g.addColorStop(1, B.bg2); ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
-  const rg = ctx.createRadialGradient(W, 0, 10, W, 0, 900); rg.addColorStop(0, B.glow); rg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = rg; ctx.fillRect(0,0,W,H);
-  // topo: logo + nome
-  try { const lg = await loadImg(LOGO_ICON); const lh = 96, lw = lg.width * lh / lg.height; ctx.drawImage(lg, 70, 92, lw, lh);
-    ctx.font = '700 64px "'+B.font+'", sans-serif'; ctx.textBaseline = 'middle'; ctx.fillStyle = B.tx; ctx.fillText(B.n1, 70+lw+28, 142);
-    const w1 = ctx.measureText(B.n1+' ').width; ctx.fillStyle = B.acc; ctx.fillText(B.n2, 70+lw+28+w1, 142); } catch(e){}
-  // foto
-  const px = 60, py = 250, pw = 960, ph = 1180;
-  ctx.save(); rr(ctx, px, py, pw, ph, 48); ctx.clip(); ctx.fillStyle = '#222'; ctx.fillRect(px, py, pw, ph);
-  const src = await getPhoto(k.id);
-  if (src){ try { const im = await loadImg(src); const sc = Math.max(pw/im.width, ph/im.height); const iw = im.width*sc, ih = im.height*sc; ctx.drawImage(im, px+(pw-iw)/2, py+(ph-ih)/2, iw, ih); } catch(e){} }
-  const og = ctx.createLinearGradient(0, py+ph-420, 0, py+ph); og.addColorStop(0,'rgba(0,0,0,0)'); og.addColorStop(1,'rgba(0,0,0,.85)'); ctx.fillStyle = og; ctx.fillRect(px, py+ph-420, pw, 420);
-  ctx.restore();
-  ctx.strokeStyle = B.acc; ctx.lineWidth = 4; rr(ctx, px, py, pw, ph, 48); ctx.stroke();
-  // texto sobre a foto
-  ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
-  ctx.font = '700 46px Inter, sans-serif'; ctx.fillText(nick(k.u), px+48, py+ph-120);
-  ctx.font = '500 36px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.85)';
-  const [yy,mm,dd] = k.date.split('-'); ctx.fillText(actLabel(k)+'  ·  '+dd+'/'+mm+'/'+yy+'  ·  às '+hm(k.ts), px+48, py+ph-60);
-  if (k.tipo){ ctx.font = '700 48px "'+B.font+'", sans-serif'; const tw = ctx.measureText(k.tipo).width; ctx.fillStyle = B.acc; rr(ctx, px+40, py+40, tw+64, 92, 46); ctx.fill(); ctx.fillStyle = B.bg1; ctx.fillText(k.tipo, px+72, py+104); }
-  // números
+  try { await document.fonts.ready; await document.fonts.load('800 60px "'+B.font+'"'); await document.fonts.load('600 30px Inter'); } catch(e){}
+  // fundo: a foto ocupa a tela toda
+  const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0, B.bg2); g.addColorStop(1, B.bg1); ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  const src = await getPhoto(k.id); let temFoto = false;
+  if (src){ try { const im = await loadImg(src); const sc = Math.max(W/im.width, H/im.height); const iw = im.width*sc, ih = im.height*sc; ctx.drawImage(im, (W-iw)/2, (H-ih)/2.4, iw, ih); temFoto = true; } catch(e){} }
+  if (!temFoto){ const rg = ctx.createRadialGradient(W*.8, H*.25, 20, W*.8, H*.25, 1100); rg.addColorStop(0, B.glow); rg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = rg; ctx.fillRect(0,0,W,H); }
+  // sombras leves em cima e embaixo, para o texto aparecer sem cobrir a pessoa
+  let sg = ctx.createLinearGradient(0,0,0,300); sg.addColorStop(0,'rgba(0,0,0,.6)'); sg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle = sg; ctx.fillRect(0,0,W,300);
+  sg = ctx.createLinearGradient(0,H-760,0,H); sg.addColorStop(0,'rgba(3,6,11,0)'); sg.addColorStop(.45,'rgba(3,6,11,.6)'); sg.addColorStop(1,'rgba(3,6,11,.92)'); ctx.fillStyle = sg; ctx.fillRect(0,H-760,W,760);
+  // topo: logo + nome do clube | data
+  ctx.textBaseline = 'middle';
+  try { const lg = await loadImg(LOGO_ICON); const lh = 60, lw = lg.width * lh / lg.height; ctx.drawImage(lg, 60, 78, lw, lh);
+    ctx.font = '800 44px '+F; ctx.fillStyle = '#fff'; ctx.fillText(B.n1, 60+lw+18, 109);
+    const w1 = ctx.measureText(B.n1+' ').width; ctx.fillStyle = B.acc; ctx.fillText(B.n2, 60+lw+18+w1, 109); } catch(e){}
+  const MES = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+  const [yy,mm,dd] = k.date.split('-');
+  ctx.textAlign = 'right'; ctx.font = '700 40px '+F; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillText(dd+' '+MES[+mm-1], W-60, 109); ctx.textAlign = 'left';
+  // bloco de baixo (só o último terço da tela)
+  ctx.textBaseline = 'alphabetic';
   const st = streak(k.u), tot = userDates(k.u).size;
   const ch = activeChallenges().find(c => inCh(c, k.u)); let pos = null; if (ch){ const s2 = standings(ch); const i = s2.findIndex(r => r.id === k.u); if (i >= 0) pos = {i:i+1, n:s2.length, name:ch.name, pts:s2[i].pts}; }
-  const blocks = [[String(st), st===1?'DIA SEGUIDO':'DIAS SEGUIDOS'], [String(tot), tot===1?'DIA TREINADO':'DIAS TREINADOS']];
-  if (pos) blocks.push([pos.i+'º', 'NO DESAFIO']);
-  const bw = (W - 120 - (blocks.length-1)*24) / blocks.length, by = 1480, bh = 230;
-  blocks.forEach(([big, lbl], i) => {
-    const bx = 60 + i*(bw+24);
-    ctx.fillStyle = B.card; rr(ctx, bx, by, bw, bh, 36); ctx.fill(); ctx.strokeStyle = B.line; ctx.lineWidth = 2; ctx.stroke();
-    ctx.textAlign = 'center'; ctx.fillStyle = B.acc; ctx.font = '700 110px "'+B.font+'", sans-serif'; ctx.fillText((i===0?'🔥':'')+big, bx+bw/2, by+130);
-    ctx.fillStyle = B.mut; ctx.font = '600 28px Inter, sans-serif'; ctx.fillText(lbl, bx+bw/2, by+185); ctx.textAlign = 'left';
+  let y = 1390;
+  const tag = (k.tipo || 'Treino') + (k.ts ? ' · ' + hm(k.ts) : '');
+  ctx.font = '600 30px Inter, sans-serif'; ctx.fillStyle = B.acc; ctx.fillText(tag.toUpperCase(), 62, y);
+  y += 104;
+  let fs = 112; ctx.font = '800 '+fs+'px '+F; while (fs > 70 && ctx.measureText('TREINO CONCLUÍDO').width > W - 124){ fs -= 4; ctx.font = '800 '+fs+'px '+F; }
+  ctx.fillStyle = '#fff'; ctx.fillText('TREINO ', 58, y); const tw = ctx.measureText('TREINO ').width; ctx.fillStyle = B.acc; ctx.fillText('CONCLUÍDO', 58+tw, y);
+  y += 62;
+  ctx.font = '700 40px Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(nick(k.u), 62, y);
+  const nw = ctx.measureText(nick(k.u)).width;
+  ctx.font = '400 32px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.7)';
+  const actFull = actLabel(k).replace(/ · 🏆/, ''); let act = actFull; const maxA = W - 62 - (62+nw+20); while (act.length > 3 && ctx.measureText(act).width > maxA) act = act.slice(0, -2);
+  ctx.fillText(act === actFull ? act : act.trim()+'…', 62+nw+20, y);
+  // números soltos, sem caixas
+  y += 128;
+  const nums = [[String(st), st===1?'dia seguido':'dias seguidos', '🔥'], [String(tot), tot===1?'dia treinado':'dias treinados', ''], pos ? [pos.i+'º', 'no desafio', '🏆'] : null].filter(Boolean);
+  const cw = (W - 120) / nums.length;
+  nums.forEach(([big, lbl, ic], i) => {
+    const cx = 60 + cw*i + cw/2;
+    ctx.textAlign = 'center';
+    ctx.font = '800 92px '+F; const bwid = ctx.measureText(big).width; ctx.fillStyle = '#fff'; ctx.fillText(big, cx + (ic ? 22 : 0), y);
+    if (ic){ ctx.font = '400 44px sans-serif'; ctx.fillText(ic, cx - bwid/2 - 10, y - 12); }
+    ctx.font = '500 26px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.65)'; ctx.fillText(lbl, cx, y + 42);
+    if (i){ const gx = 60 + cw*i; const lgr = ctx.createLinearGradient(0, y-80, 0, y+44); lgr.addColorStop(0,'rgba(255,255,255,0)'); lgr.addColorStop(.5,'rgba(255,255,255,.35)'); lgr.addColorStop(1,'rgba(255,255,255,0)'); ctx.fillStyle = lgr; ctx.fillRect(gx-1, y-80, 2, 124); }
+    ctx.textAlign = 'left';
   });
-  if (pos){ ctx.textAlign = 'center'; ctx.fillStyle = B.tx; ctx.font = '500 34px Inter, sans-serif'; ctx.fillText(pos.name+' · '+pos.pts+(pos.pts===1?' ponto':' pontos'), W/2, by+bh+90); ctx.textAlign = 'left'; }
-  ctx.textAlign = 'center'; ctx.fillStyle = B.mut; ctx.font = '600 34px Inter, sans-serif'; ctx.fillText(B.tag, W/2, H-56); ctx.textAlign = 'left';
+  // semana: bolinhas dos últimos 7 dias
+  y += 108;
+  const ds = userDates(k.u), LET = ['D','S','T','Q','Q','S','S'], gap = 62, x0 = W/2 - gap*3;
+  for (let i = 0; i < 7; i++){
+    const d = addDays(k.date, i-6), on = ds.has(d), cx = x0 + gap*i;
+    ctx.beginPath(); ctx.arc(cx, y, 21, 0, Math.PI*2);
+    if (on){ ctx.fillStyle = B.acc; ctx.fill(); } else { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '700 22px '+F; ctx.fillStyle = on ? '#04121d' : 'rgba(255,255,255,.6)';
+    ctx.fillText(LET[new Date(d+'T12:00:00').getDay()], cx, y+1); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  }
+  // rodapé
+  ctx.textAlign = 'center'; ctx.font = '500 26px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.5)';
+  ctx.fillText((pos ? pos.name+' · '+pos.pts+(pos.pts===1?' ponto':' pontos')+'   ' : '') + B.tag, W/2, H-38); ctx.textAlign = 'left';
   return await new Promise(res => cv.toBlob(res, 'image/jpeg', .95));
 }
 function offerStory(k){
