@@ -13,6 +13,61 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+
+  /* barra de baixo flutuante */
+  .dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:8;width:min(560px, calc(100% - 24px));height:70px;border-radius:28px;background:rgba(14,21,32,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:space-around;padding:0 4px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .dock button{background:none;border:0;color:#7f93ab;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;font-weight:600;width:62px;position:relative;font-family:inherit}
+  .dock button i{font-style:normal;font-size:21px;line-height:1.1;filter:grayscale(.5) opacity(.8)}
+  .dock button.on{color:var(--acc)} .dock button.on i{filter:none}
+  .dock .dot{position:absolute;top:-2px;right:14px;width:9px;height:9px;border-radius:50%;background:var(--danger)}
+  .dock .dk-fab{width:62px;height:62px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#5cc4ff,var(--acc) 60%,#0b6aa0);color:#04121d;margin-top:-34px;box-shadow:0 10px 28px rgba(31,159,227,.55),0 0 0 6px var(--bg);font-size:34px;font-weight:300;justify-content:center}
+  .tabs{display:none!important}
+  main{padding-bottom:120px}
+  .mais-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding-bottom:8px}
+  .mais-it{background:none;border:0;color:#c9d6e5;font-size:12px;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .mais-it i{font-style:normal;display:grid;place-items:center;width:100%;height:64px;border-radius:20px;background:var(--card2);font-size:26px}
+  .mais-it.hl i{background:linear-gradient(150deg,var(--acc),#0b5a8a)}
+  /* telas iniciais */
+  .home .ola{padding:4px 4px 0}.home .ola-n{font-size:24px;font-weight:800;margin-top:2px}
+  .stories{display:flex;gap:12px;overflow-x:auto;padding:14px 4px 2px;scrollbar-width:none}.stories::-webkit-scrollbar{display:none}
+  .st{background:none;border:0;color:#a9b9cc;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;width:60px;font-family:inherit}
+  .st-ring{padding:3px;border-radius:50%;background:conic-gradient(var(--acc),var(--acc2),var(--acc))}.st-ring .av{width:52px;height:52px;border:3px solid var(--bg);display:block}
+  .st small{max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hero{margin-top:14px;border-radius:26px;padding:16px;display:flex;gap:14px;align-items:center;background:radial-gradient(120% 140% at 100% 0%,rgba(31,159,227,.42),rgba(31,159,227,0) 55%),linear-gradient(160deg,#0f1b2b,#0a111b);border:1px solid rgba(255,255,255,.06)}
+  .ring{width:100px;height:100px;border-radius:50%;display:grid;place-items:center;flex:none}
+  .ring>div{width:80px;height:80px;border-radius:50%;background:#0c1520;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .ring b{font-size:22px;line-height:1}.ring span{font-size:8.5px;letter-spacing:.3px;color:var(--mut);margin-top:4px;line-height:1.15}
+  .hero-r{min-width:0;flex:1}.hero-k{font-size:11px;letter-spacing:.6px;color:#8ea3bd;font-weight:600}
+  .hero-t{font-size:17px;line-height:1.25;font-weight:800;margin:4px 0 12px;overflow-wrap:anywhere}
+  .pill-btn{display:inline-flex;align-items:center;gap:6px;background:var(--acc);color:#04121d;font-weight:800;border:0;border-radius:999px;padding:9px 16px;font-size:13px;font-family:inherit}
+  .pill-btn.ghost{background:rgba(255,255,255,.1);color:#fff}
+  .semana{display:flex;justify-content:space-between;margin:14px 4px 0}
+  .sd{width:40px;text-align:center;color:var(--mut)}.sd small{font-size:11px}.sd i{display:block;width:32px;height:32px;margin:4px auto 0;border-radius:50%;border:2px solid #1d2b3e}
+  .sd.on i{background:var(--acc);border-color:var(--acc)}.sd.hoje i{border-color:var(--acc);box-shadow:0 0 0 4px rgba(31,159,227,.2)}
+  .sec-t{display:flex;align-items:center;padding:20px 4px 8px;font-weight:800;font-size:15px}.sec-t small{margin-left:auto;color:var(--mut);font-weight:600;font-size:12px}
+  .tl{position:relative;padding-left:14px}.tl:before{content:'';position:absolute;left:7px;top:10px;bottom:10px;width:2px;background:linear-gradient(var(--acc),#1d2b3e)}
+  .ev{display:flex;align-items:center;gap:10px;padding:5px 0;position:relative;width:100%;background:none;border:0;color:var(--tx);font-family:inherit;text-align:left}
+  .ev:before{content:'';position:absolute;left:-12px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid #2a3a50}
+  .ev.ok:before{background:var(--acc);border-color:var(--acc)}.ev.now:before{border-color:var(--acc);box-shadow:0 0 0 5px rgba(31,159,227,.25)}
+  .ev .h{font-size:12px;color:var(--mut);width:40px;padding-left:4px;flex:none}
+  .ev .bx{flex:1;min-width:0;border-radius:16px;padding:11px 12px;background:var(--card);font-size:14px;display:flex;align-items:center;gap:8px}
+  .ev .bx span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ev .bx small{margin-left:auto;color:var(--mut);font-size:11.5px;flex:none}
+  .ev.now .bx{background:linear-gradient(120deg,#123150,var(--card));border:1px solid rgba(31,159,227,.4)}.ev.ok .bx{opacity:.75}
+  .tiles{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  .tile{border-radius:20px;padding:13px;background:var(--card);border:1px solid rgba(255,255,255,.05);text-align:left;color:var(--tx);font-family:inherit;min-height:88px}
+  .tile i{font-style:normal;font-size:20px}.tile b{display:block;margin-top:6px;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile small{display:block;color:var(--mut);font-size:11px;line-height:1.3;margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .tile.hl{background:linear-gradient(150deg,#123150,#0c1a2a)}
+  .kpis{display:flex;gap:10px;margin-top:14px}.kp{flex:1;border-radius:18px;padding:12px;background:var(--card);min-width:0}
+  .kp b{font-size:28px;display:block;line-height:1}.kp small{color:var(--mut);font-size:10.5px;line-height:1.25;display:block;margin-top:4px}
+  .bars{display:flex;align-items:flex-end;gap:8px;height:100px;padding:0 4px}
+  .barc{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}.barc small{font-size:10px;color:var(--mut)}
+  .barv{width:100%;border-radius:10px 10px 4px 4px;background:#1d2b3e}.barv.on{background:linear-gradient(var(--acc2),var(--acc))}.barv.hj{box-shadow:0 0 14px rgba(31,159,227,.6)}
+  .bars-l{display:flex;gap:8px;padding:6px 4px 0}.bars-l span{flex:1;text-align:center;font-size:10px;color:var(--mut)}
+  .alrt{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:18px;background:var(--card);margin-bottom:8px;width:100%;border:0;color:var(--tx);font-family:inherit;text-align:left}
+  .alrt-t{display:flex;flex-direction:column;min-width:0}.alrt-t small{color:var(--mut);font-size:12px}
+  .alrt .tag{margin-left:auto;font-size:11px;padding:5px 10px;border-radius:999px;font-weight:700;flex:none}
+  .tag.r{background:rgba(239,68,68,.15);color:#f87171}.tag.w{background:rgba(245,158,11,.15);color:#fbbf24}.tag.ok{background:rgba(34,197,94,.15);color:#4ade80}
   :root{
     --bg:#05070b; --card:#0d1219; --card2:#141b25; --line:#1f2a38;
     --tx:#eef3fb; --mut:#7f8ca0; --acc:#1f9fe3; --acc2:#6fd0ff; --danger:#ff5a6a; --ink:#fff;
@@ -190,17 +245,9 @@
   <button class="prev-btn" id="prevBtn" style="display:none" aria-label="Ver como aluno">👁 Ver como aluno</button>
   <button class="me-btn" id="meBtn" aria-label="Meu perfil"></button>
 </header>
-<div class="tabs" id="nav" style="display:none">
-  <button data-tab="feed" class="on">Início</button>
-  <button data-tab="rank">Ranking</button>
-  <button data-tab="grp">Grupos</button>
-  <button data-tab="chal">Desafios</button>
-  <button data-tab="treino" id="treinoTab">Treino</button>
-  <button data-tab="dieta" id="dietaTab">Dieta</button>
-  <button data-tab="area" id="areaTab">Meu plano</button>
-</div>
+<nav class="dock" id="nav" style="display:none"></nav>
 <main id="main"><div class="loading">Carregando…</div></main>
-<button class="fab" id="plusBtn" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Registrar treino</button>
+
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -433,7 +480,7 @@ const ICON = {
 const S = {
   db:null, user:null, me:null, isOwner:false,
   members:new Map(), challenges:[], groups:[], rankMode:'ch', rankGroup:null, gPeriod:'week', feedGroup:null, fichas:new Map(), myFicha:null, myAvs:null, fichaUser:null, fichaAvs:null, fichaUnsub:null, chartK:'pg', areaView:'edit', checkins:[], likes:new Map(), comments:new Map(),
-  photos:new Map(), profiles:{}, tab:'feed', rankCh:null, viewUser:null,
+  photos:new Map(), profiles:{}, tab:'home', rankCh:null, viewUser:null,
   loaded:{members:false, challenges:false, checkins:false}, readOnly:false
 };
 
@@ -524,10 +571,8 @@ async function boot(){
     }, onErr);
   }
 
-  document.querySelectorAll('.tabs [data-tab]').forEach(b => b.addEventListener('click', () => go(b.dataset.tab)));
   $('#meBtn').addEventListener('click', () => go('me'));
   $('#prevBtn').addEventListener('click', escolherPreview);
-  $('#plusBtn').addEventListener('click', openCheckin);
 }
 
 let raf = 0;
@@ -537,7 +582,6 @@ document.addEventListener('focusout', () => setTimeout(() => { if (S.pendingRend
 
 function go(tab, extra){
   S.tab = tab; if (tab === 'user') S.viewUser = extra;
-  document.querySelectorAll('.tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   window.scrollTo(0,0); render();
 }
 
@@ -547,29 +591,26 @@ async function render(){
   savePlanState();
   const main = $('#main');
   if (!S.members.has(S.me)){
-    $('#nav').style.display = 'none'; $('#plusBtn').style.display = 'none';
+    $('#nav').style.display = 'none';
     main.replaceChildren(onboarding());
     return;
   }
-  $('#nav').style.display = 'flex'; $('#plusBtn').style.display = ['ficha','plan','coach','biblio','logbook','logsess','logpick','progresso','acervo','hxedit','cxedit','tlog','dietaEd'].includes(S.tab) ? 'none' : 'flex';
+  $('#nav').style.display = ['plan','coach','logsess','logpick','hxedit','cxedit','tlog','dietaEd'].includes(S.tab) ? 'none' : 'flex';
   $('#meBtn').replaceChildren(avatar(S.me));
   const ids = [...S.members.keys()];
   try { S.profiles = await S.user.profiles(ids); } catch(e){}
   const act = activeChallenges();
-  const rb = document.querySelector('.tabs [data-tab=grp]'); if (rb) rb.querySelector('.dot')?.remove(), myInvites().length && rb.append(el('i',{class:'dot', style:'position:absolute;top:6px;right:10px;width:9px;height:9px;border-radius:50%;background:var(--gold)'}));
+  montaDock();
   $('#hdrSub').textContent = act.length ? (act.length === 1 ? act[0].name : act.length+' desafios ativos') : 'desafio de treino';
   $('#prevBtn').style.display = (S.isOwner && !S.prev) ? '' : 'none';
-  if (S.prev) $('#plusBtn').style.display = 'none';
-  $('#areaTab').textContent = (S.isOwner && !S.prev) ? 'Alunos' : 'Meu plano';
-  $('#treinoTab').style.display = (S.isOwner && !S.prev) ? 'none' : '';
-  $('#dietaTab').style.display = (S.isOwner && !S.prev) ? 'none' : '';
   let view;
   if (S.prev) return withPrev(() => { montarView(main); });
   montarView(main);
 }
 function montarView(main){
   let view;
-  if (S.tab === 'feed') view = feedView();
+  if (S.tab === 'home') view = S.isOwner ? painelView() : homeAluno();
+  else if (S.tab === 'feed') view = feedView();
   else if (S.tab === 'rank') view = rankView();
   else if (S.tab === 'chal') view = chalView();
   else if (S.tab === 'grp') view = grpTab();
@@ -621,7 +662,7 @@ function entrarPreview(uid){
   off(S.db.collection('fichas/'+uid+'/avs').onSnapshot(snap => { P.avs = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, () => {}));
   off(S.db.doc('fichas/'+uid+'/dieta/atual').onSnapshot(d => { P.dieta = d.exists ? d.data() : null; schedule(); }, () => {}));
   S.prevVolta = {tab:S.tab, draft:S.draft, draftKind:S.draftKind};
-  S.draft = null; S.prev = P; go('feed');
+  S.draft = null; S.prev = P; go('home');
 }
 function sairPreview(silencioso){
   if (!S.prev) return;
@@ -1083,6 +1124,141 @@ function chHeader(c){
 }
 
 
+// ---------- nova navegação (barra de baixo + menu "Mais") e telas iniciais ----------
+const DOCK_ALUNO = [['home','🏠','Início'],['treino','🏋️','Treino'],null,['dieta','🥗','Dieta'],['mais','☰','Mais']];
+const DOCK_LEO = [['home','📊','Painel'],['area','👥','Alunos'],null,['biblio','📚','Biblioteca'],['mais','☰','Mais']];
+function montaDock(){
+  const leo = S.isOwner && !S.prev, defs = leo ? DOCK_LEO : DOCK_ALUNO, nav = $('#nav');
+  const chave = (leo ? 'L' : 'A') + (S.prev ? 'p' : '');
+  if (nav.dataset.k !== chave){
+    nav.dataset.k = chave;
+    nav.replaceChildren(...defs.map(d => d ? el('button',{'data-tab':d[0], onclick:() => d[0] === 'mais' ? abrirMais() : go(d[0])}, el('i',{text:d[1]}), el('span',{text:d[2]})) :
+      el('button',{class:'dk-fab', id:'plusBtn', 'aria-label':'Registrar treino', onclick:() => { if (!S.prev) openCheckin(); }}, el('span',{text:'+'}))));
+  }
+  const ativo = ['home','treino','dieta','area','biblio'].includes(S.tab) ? S.tab : (['rank','chal','grp','feed','me','logbook'].includes(S.tab) ? 'mais' : '');
+  nav.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === ativo));
+  const mb = nav.querySelector('[data-tab=mais]'); if (mb){ mb.querySelector('.dot')?.remove(); if (myInvites().length) mb.append(el('b',{class:'dot'})); }
+  const pb = $('#plusBtn'); if (pb) pb.style.visibility = S.prev ? 'hidden' : '';
+}
+function abrirMais(){
+  const leo = S.isOwner && !S.prev;
+  const it = (ic, nome, fn, hl) => el('button',{class:'mais-it'+(hl ? ' hl' : ''), onclick:() => { closeSheet(); fn(); }}, el('i',{text:ic}), el('span',{text:nome}));
+  const convites = myInvites().length;
+  const itens = [
+    it('🏆','Ranking', () => go('rank'), true),
+    it('⚡','Desafios', () => go('chal')),
+    it('👥', 'Grupos'+(convites ? ' ('+convites+')' : ''), () => go('grp')),
+    it('📸','Mural', () => { S.feedGroup = null; go('feed'); })];
+  if (leo) itens.push(it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')));
+  else itens.push(it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')));
+  itens.push(it('👤','Perfil', () => go('me')));
+  if (S.prev) itens.push(it('🚪','Sair do modo aluno', () => sairPreview()));
+  sheet('Tudo no Club', el('div',{class:'mais-grid'}, ...itens));
+}
+const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia,' : h < 18 ? 'Boa tarde,' : 'Boa noite,'; };
+function topoOla(emoji){ return el('div',{class:'ola'}, el('div',{class:'mut', text:saudacao()}), el('div',{class:'ola-n', text:nick(S.me).split(' ')[0]+' '+emoji})); }
+function storiesHoje(){
+  const t = today(), vistos = new Set(), ids = [];
+  for (const k of S.checkins.slice().sort((a,b) => (b.ts||0) - (a.ts||0))) if (k.date === t && !vistos.has(k.u) && S.members.has(k.u)){ vistos.add(k.u); ids.push(k.u); }
+  if (!ids.length) return null;
+  return el('div',{class:'stories'}, ...ids.slice(0, 20).map(id => el('button',{class:'st', onclick:() => go('user', id)}, el('span',{class:'st-ring'}, avatar(id)), el('small',{text:id === S.me ? 'Você' : nick(id).split(' ')[0]}))));
+}
+const emojiRef = n => { n = semAcento(n); return n.includes('cafe') ? '🍳' : n.includes('almoco') ? '🍚' : n.includes('jantar') ? '🍽️' : n.includes('pre') ? '⚡' : n.includes('pos') ? '🥤' : n.includes('ceia') ? '🌙' : n.includes('lanche') ? '🍌' : '🥗'; };
+function homeAluno(){
+  const wrap = el('div',{class:'home'}), t = today();
+  wrap.append(topoOla('👋'));
+  const sts = storiesHoje(); if (sts) wrap.append(sts);
+  // cartão principal: dias seguidos + treino de hoje
+  const ds = userDates(S.me), st = streak(S.me);
+  let sem = 0; for (let i = 0; i < 7; i++) if (ds.has(addDays(t, -i))) sem++;
+  const pct = Math.round(sem / 7 * 100);
+  const fezHoje = ds.has(t), prox = proximoTreino();
+  const lado = el('div',{class:'hero-r'});
+  if (temDraftLog()){
+    lado.append(el('div',{class:'hero-k', text:'TREINO EM ANDAMENTO'}), el('div',{class:'hero-t', text:'Continue de onde parou'}),
+      el('button',{class:'pill-btn', text:'▶ Continuar', onclick:() => { S.draft = (S.draft && S.draftKind !== 'coach') ? S.draft : loadDraft(); S.draftKind = 'log'; go('logsess'); }}));
+  } else if (fezHoje){
+    lado.append(el('div',{class:'hero-k', text:'HOJE'}), el('div',{class:'hero-t', text:'Treino feito ✓'}), el('div',{class:'mut', style:'font-size:12px;margin-bottom:10px', text:'Bora manter a sequência amanhã!'}),
+      el('button',{class:'pill-btn ghost', text:'Ver mural', onclick:() => go('feed')}));
+  } else if (prox){
+    const [l1, ...l2] = rotulo(prox).split(' · ');
+    lado.append(el('div',{class:'hero-k', text:'HOJE É DIA DE'}), el('div',{class:'hero-t'}, l1, l2.length ? el('br') : null, l2.join(' · ')),
+      el('button',{class:'pill-btn', text:'▶ Começar', onclick:() => beginLog(prox)}));
+  } else {
+    lado.append(el('div',{class:'hero-k', text:'BORA TREINAR?'}), el('div',{class:'hero-t', text:'Registre o treino de hoje'}),
+      el('button',{class:'pill-btn', text:'＋ Registrar', onclick:() => openCheckin()}));
+  }
+  wrap.append(el('div',{class:'hero'},
+    el('div',{class:'ring', style:'background:conic-gradient(var(--acc) 0 '+pct+'%, #18263a '+pct+'% 100%)'},
+      el('div',{}, el('b',{text:'🔥 '+st}), el('span',{}, 'DIAS', el('br'), 'SEGUIDOS'))), lado));
+  const outros = (S.assignedList || []).filter(x => isMusc(x) && (x.itens || []).length && (!prox || x.id !== prox.id));
+  if (!fezHoje && prox && outros.length) wrap.append(el('div',{class:'chips', style:'margin:10px 2px 0;align-items:center'}, el('span',{class:'mut', style:'font-size:12px;margin-right:4px', text:'ou faça:'}),
+    ...outros.map(x => el('button',{class:'chip', text:rotulo(x).split(' · ')[0], onclick:() => beginLog(x)}))));
+  // semana em bolinhas
+  const LET = ['D','S','T','Q','Q','S','S'];
+  wrap.append(el('div',{class:'semana'}, ...[6,5,4,3,2,1,0].map(i => { const d = addDays(t, -i); return el('div',{class:'sd'+(ds.has(d) ? ' on' : '')+(i === 0 ? ' hoje' : '')}, el('small',{text:LET[new Date(d+'T12:00:00').getDay()]}), el('i')); })));
+  // meu dia: refeições + treino
+  const D = S.myDieta, refs = ((D && D.refeicoes) || []).filter(r => (r.itens || []).length).slice().sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99'));
+  const agora = new Date().toTimeString().slice(0,5);
+  if (refs.length || prox){
+    const evs = refs.map(r => ({h:r.hora || '', ic:emojiRef(r.nome), n:r.nome, dir:r0(macRef(r).kcal)+' kcal', fn:() => go('dieta')}));
+    if (prox || fezHoje) evs.push({h:'', ic:'🏋️', n: fezHoje ? 'Treino do dia' : rotulo(prox).split(' · ')[0], dir: fezHoje ? 'feito ✓' : 'registrar', ok:fezHoje, fn:() => fezHoje ? go('feed') : beginLog(prox)});
+    let iAgora = -1; evs.forEach((e, i) => { if (e.h && e.h <= agora) iAgora = i; });
+    wrap.append(el('div',{class:'sec-t'}, el('span',{text:'Meu dia'}), el('small',{text:new Date().toLocaleDateString('pt-BR',{weekday:'long', day:'numeric', month:'short'})})),
+      el('div',{class:'tl'}, ...evs.map((e, i) => el('button',{class:'ev'+(e.ok || (e.h && i < iAgora) ? ' ok' : '')+(i === iAgora ? ' now' : ''), onclick:e.fn},
+        el('span',{class:'h', text:e.h}), el('span',{class:'bx'}, el('span',{text:e.ic+' '+e.n}), el('small',{text: i === iAgora ? 'agora' : e.dir}))))));
+  }
+  // pra você
+  const tiles = [];
+  const ch = activeChallenges().find(c => inCh(c, S.me));
+  if (ch){ const s2 = standings(ch), i = s2.findIndex(r => r.id === S.me); if (i >= 0) tiles.push(['🏆', (i+1)+'º lugar', ch.name+' · '+s2[i].pts+' pts', () => { S.rankCh = ch.id; go('rank'); }, true]); }
+  const avs = S.myAvs || [];
+  if (avs.length){ const a = avs[avs.length-1], b = avs[avs.length-2]; const dif = b && a.pg != null && b.pg != null ? a.pg - b.pg : null;
+    tiles.push(['📏', dif != null ? (dif <= 0 ? '' : '+')+dif.toFixed(1).replace('.', ',')+'% gordura' : (a.pg != null ? String(a.pg).replace('.', ',')+'% gordura' : 'Avaliação'), 'Última avaliação · '+fmtDate(a.data), () => go('area')]); }
+  const g = (S.groups || []).find(x => (x.members || []).includes(S.me));
+  if (g){ const n = new Set(S.checkins.filter(k => k.date === t && (g.members || []).includes(k.u)).map(k => k.u)).size; tiles.push(['👥', g.name, n+(n === 1 ? ' treinou hoje' : ' treinaram hoje'), () => go('grp')]); }
+  tiles.push(['📸','Mural', 'Treinos da turma', () => { S.feedGroup = null; go('feed'); }]);
+  wrap.append(el('div',{class:'sec-t'}, el('span',{text:'Pra você'})),
+    el('div',{class:'tiles'}, ...tiles.slice(0, 4).map(([ic, b, s, fn, hl]) => el('button',{class:'tile'+(hl ? ' hl' : ''), onclick:fn}, el('i',{text:ic}), el('b',{text:b}), el('small',{text:s})))));
+  return wrap;
+}
+function painelView(){
+  const wrap = el('div',{class:'home'}), t = today();
+  wrap.append(topoOla('💪'));
+  const alunos = [...S.members.keys()].filter(id => id !== S.me);
+  const ult = new Map(); for (const k of S.checkins) if (!ult.has(k.u) || k.date > ult.get(k.u)) ult.set(k.u, k.date);
+  const hoje = new Set(S.checkins.filter(k => k.date === t).map(k => k.u)).size;
+  const fichas = S.fichas || new Map(), lista = [];
+  for (const id of alunos){
+    const f = fichaN(fichas.get(id));
+    if (f && f.fim){ const d = Math.round((new Date(f.fim+'T12:00:00') - new Date(t+'T12:00:00')) / 864e5);
+      if (d < 0) lista.push({id, txt:'Treino venceu em '+fmtDate(f.fim), tag:'renovar', cls:'r', ord:0});
+      else if (d <= 7) lista.push({id, txt:'Treino vence '+(d === 0 ? 'hoje' : d === 1 ? 'amanhã' : 'em '+d+' dias'), tag:'renovar', cls:'w', ord:1}); }
+    const u = ult.get(id); const dias = u ? Math.round((new Date(t+'T12:00:00') - new Date(u+'T12:00:00')) / 864e5) : null;
+    if (dias != null && dias > 5) lista.push({id, txt:dias+' dias sem treinar', tag:'chamar', cls:'r', ord:2, sumido:true});
+  }
+  const vencem = lista.filter(x => x.ord <= 1).length, sumidos = lista.filter(x => x.sumido).length;
+  wrap.append(el('div',{class:'kpis'},
+    el('div',{class:'kp'}, el('b',{text:String(hoje)}), el('small',{text:'treinaram hoje'})),
+    el('div',{class:'kp'}, el('b',{style:'color:#fbbf24', text:String(vencem)}), el('small',{text:'treinos vencendo ou vencidos'})),
+    el('div',{class:'kp'}, el('b',{style:'color:#f87171', text:String(sumidos)}), el('small',{text:'sumidos há +5 dias'}))));
+  // treinos da turma na semana (segunda a domingo)
+  const dow = (new Date(t+'T12:00:00').getDay() + 6) % 7, seg = addDays(t, -dow);
+  const cont = [0,1,2,3,4,5,6].map(i => { const d = addDays(seg, i); return {d, n:S.checkins.filter(k => k.date === d).length}; });
+  const max = Math.max(1, ...cont.map(c => c.n)), tot = cont.reduce((a, c) => a + c.n, 0);
+  wrap.append(el('div',{class:'sec-t'}, el('span',{text:'Treinos da turma na semana'}), el('small',{text:tot+' no total'})),
+    el('div',{class:'bars'}, ...cont.map(c => el('div',{class:'barc'}, el('small',{text:c.n ? String(c.n) : ''}), el('div',{class:'barv'+(c.d <= t ? ' on' : '')+(c.d === t ? ' hj' : ''), style:'height:'+Math.max(6, c.n / max * 100)+'%'})))),
+    el('div',{class:'bars-l'}, ...['S','T','Q','Q','S','S','D'].map(l => el('span',{text:l}))));
+  lista.sort((a,b) => a.ord - b.ord);
+  // um cartão por aluno, juntando os motivos
+  const porAluno = new Map(); for (const x of lista){ const y = porAluno.get(x.id); if (y){ y.txt += ' · '+x.txt; } else porAluno.set(x.id, {...x}); }
+  lista.length = 0; lista.push(...porAluno.values());
+  wrap.append(el('div',{class:'sec-t'}, el('span',{text:'Precisa de você'}), el('button',{class:'link', style:'font-size:13px;margin-left:auto', text:'todos', onclick:() => go('area')})));
+  if (!lista.length) wrap.append(el('div',{class:'mut', style:'padding:4px 4px 0', text:'Tudo em dia por aqui. ✨'}));
+  for (const x of lista.slice(0, 8)) wrap.append(el('button',{class:'alrt', onclick:() => openFicha(x.id)}, avatar(x.id),
+    el('span',{class:'alrt-t'}, el('b',{text:nick(x.id)}), el('small',{text:x.txt})), el('span',{class:'tag '+x.cls, text:x.tag})));
+  return wrap;
+}
 // ---------- plano alimentar ----------
 // tabela de alimentos (TACO + itens comuns) carregada só quando precisa
 let ALI = null, aliP = null;
