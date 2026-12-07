@@ -546,7 +546,6 @@ async function boot(){
     db.doc('fichas/'+S.me+'/dieta/atual').onSnapshot(d => { S.myDieta = d.exists ? d.data() : null; schedule(); }, onErr);
   }
   db.collection('alimentos').onSnapshot(snap => { S.alimProprios = new Map(snap.docs.map(d => ['c'+d.id, {id:'c'+d.id, proprio:true, ...d.data()}])); }, () => {});
-  $('#areaTab').textContent = S.isOwner ? 'Alunos' : 'Meu plano';
   db.collection('likes').onSnapshot(snap => {
     const m = new Map();
     for (const d of snap.docs){ const v = d.data(); if (!m.has(v.c)) m.set(v.c, new Set()); m.get(v.c).add(v.u); }
@@ -1146,8 +1145,7 @@ function abrirMais(){
   const itens = [
     it('🏆','Ranking', () => go('rank'), true),
     it('⚡','Desafios', () => go('chal')),
-    it('👥', 'Grupos'+(convites ? ' ('+convites+')' : ''), () => go('grp')),
-    it('📸','Mural', () => { S.feedGroup = null; go('feed'); })];
+    it('👥', 'Grupos'+(convites ? ' ('+convites+')' : ''), () => go('grp'))];
   if (leo) itens.push(it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')));
   else itens.push(it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')));
   itens.push(it('👤','Perfil', () => go('me')));
