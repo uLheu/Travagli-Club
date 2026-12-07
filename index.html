@@ -598,7 +598,7 @@ function go(tab, extra){
 
 async function render(){
   if (!S.loaded.members) return;
-  if (!S.planChecked){ S.planChecked = true; if (S.isOwner) restorePlanState(); }
+  if (!S.planChecked){ S.planChecked = true; if (restaurarTela()) return; if (S.isOwner) restorePlanState(); }
   savePlanState();
   const main = $('#main');
   if (!S.members.has(S.me)){
@@ -648,6 +648,25 @@ function montarView(main){
   if (S.prev) view = el('div',{}, el('div',{class:'prev-bar'}, el('span',{style:'flex:1', text:'👁 Vendo como '+nick(S.me)+' (só visualização)'}), el('button',{class:'btn sm', style:'width:auto', text:'Sair', onclick:sairPreview})), view);
   main.replaceChildren(view);
   window.scrollTo(0, y);
+  guardaTela();
+}
+// lembra a tela aberta, para que atualizar a página volte para o mesmo lugar
+function guardaTela(){
+  try { sessionStorage.setItem('tc-tela', JSON.stringify({tab:S.tab, viewUser:S.viewUser, fichaUser:S.fichaUser, dEd:S.dEd && S.dEd.uid, rankCh:S.rankCh, feedGroup:S.feedGroup, y:Math.round(window.scrollY)})); } catch(e){}
+}
+function restaurarTela(){
+  let v; try { v = JSON.parse(sessionStorage.getItem('tc-tela') || 'null'); } catch(e){}
+  if (!v || !v.tab || v.tab === 'home') return false;
+  if (v.rankCh) S.rankCh = v.rankCh; if (v.feedGroup) S.feedGroup = v.feedGroup;
+  const simples = ['treino','dieta','area','rank','chal','grp','feed','me','logbook'].concat(S.isOwner ? ['biblio'] : []);
+  S.restoreY = v.y || 0;
+  if (simples.includes(v.tab)){ go(v.tab); return true; }
+  if (v.tab === 'user' && v.viewUser){ go('user', v.viewUser); return true; }
+  if ((v.tab === 'ficha' || v.tab === 'progresso') && v.fichaUser && S.isOwner){ openFicha(v.fichaUser); return true; }
+  if (v.tab === 'dietaEd' && v.dEd && S.isOwner){ openDieta(v.dEd); return true; }
+  if ((v.tab === 'logsess' || v.tab === 'logpick') && temDraftLog()){ S.draft = loadDraft(); S.draftKind = 'log'; go('logsess'); return true; }
+  S.restoreY = null;
+  return false;
 }
 
 // ---------- ver como aluno (só para o Léo, só visualização) ----------
