@@ -1051,7 +1051,15 @@ function openCheckin(){
       setTimeout(() => offerStory({id:ref.id, ...data}), 700);
     } else { btn.disabled = false; btn.textContent = 'Postar'; }
   }});
-  const upd = () => { btn.disabled = !photo; };
+  const soStory = el('button',{class:'btn ghost', text:'📲 Só fazer o story (sem postar no mural)', disabled:true, onclick:() => {
+    if (!photo) return;
+    const m = parseInt(min.value, 10), kv = parseFloat(String(km.value).replace(',', '.'));
+    const k = {id:'local-'+Date.now(), local:true, u:S.me, date, ts:Date.now(), a:acts[0], as:acts, min:(m>0 && m<=600) ? m : null,
+      km:(kv>0 && kv<=999) ? Math.round(kv*100)/100 : null, ch:null, tipo:tipo.trim().slice(0,30) || null};
+    S.photos.set(k.id, photo);
+    closeSheet(); setTimeout(() => openStory(k), 350);
+  }});
+  const upd = () => { btn.disabled = !photo; soStory.disabled = !photo; };
   sheet('Postar treino', el('div',{}, drop, picks,
     el('label',{text:'Atividades (pode marcar mais de uma)'}), chips,
     el('label',{text:'Isso é para algum desafio?'}), chOpts,
@@ -1060,7 +1068,9 @@ function openCheckin(){
     el('label',{text:'Duração em minutos (opcional)'}), min,
     el('label',{text:'Distância em km (opcional)'}), km,
     el('label',{text:'Legenda'}), cap,
-    el('div',{style:'height:16px'}), btn));
+    el('div',{style:'height:16px'}), btn,
+    el('div',{style:'height:8px'}), soStory,
+    el('div',{class:'mut', style:'font-size:12.5px;margin-top:6px;line-height:1.4;text-align:center', text:'O story monta a imagem para o Instagram sem aparecer no mural e sem contar ponto.'})));
 }
 
 // ---------- comments ----------
@@ -2338,7 +2348,9 @@ async function storyBlob(k){
   ctx.textAlign = 'right'; ctx.font = '700 40px '+F; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillText(dd+' '+MES[+mm-1], W-60, 109); ctx.textAlign = 'left';
   // bloco de baixo (só o último terço da tela)
   ctx.textBaseline = 'alphabetic';
-  const st = streak(k.u), tot = userDates(k.u).size;
+  // story "só para o Instagram": o treino não é salvo, mas entra na conta dos dias seguidos da imagem
+  const comK = fn => { if (!k.local) return fn(); const b = S.checkins; S.checkins = b.concat([k]); try { return fn(); } finally { S.checkins = b; } };
+  const st = comK(() => streak(k.u)), tot = comK(() => userDates(k.u).size);
   const ch = activeChallenges().find(c => inCh(c, k.u)); let pos = null; if (ch){ const s2 = standings(ch); const i = s2.findIndex(r => r.id === k.u); if (i >= 0) pos = {i:i+1, n:s2.length, name:ch.name, pts:s2[i].pts}; }
   let y = 1390;
   const tag = (k.tipo || 'Treino') + (k.ts ? ' · ' + hm(k.ts) : '');
@@ -2367,7 +2379,7 @@ async function storyBlob(k){
   });
   // semana: bolinhas dos últimos 7 dias
   y += 108;
-  const ds = userDates(k.u), LET = ['D','S','T','Q','Q','S','S'], gap = 62, x0 = W/2 - gap*3;
+  const ds = comK(() => userDates(k.u)), LET = ['D','S','T','Q','Q','S','S'], gap = 62, x0 = W/2 - gap*3;
   for (let i = 0; i < 7; i++){
     const d = addDays(k.date, i-6), on = ds.has(d), cx = x0 + gap*i;
     ctx.beginPath(); ctx.arc(cx, y, 21, 0, Math.PI*2);
