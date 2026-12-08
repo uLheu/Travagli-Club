@@ -275,6 +275,14 @@ function startRealtime(){
     subs.forEach(s => { if (!p || s.match(p)) s.refresh(); });
   }).subscribe();
 }
+// ao voltar para o app (ou a internet voltar), busca tudo de novo: no celular a conexão ao vivo cai quando o app fica em segundo plano
+let ultimaSync = Date.now();
+function sincronizar(){ if (Date.now() - ultimaSync < 3000) return; ultimaSync = Date.now(); subs.forEach(s => s.refresh()); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
+window.addEventListener('focus', sincronizar);
+window.addEventListener('online', sincronizar);
+window.addEventListener('pageshow', e => { if (e.persisted) sincronizar(); });
+setInterval(() => { if (!document.hidden){ ultimaSync = 0; sincronizar(); } }, 60000);
 function watch(match, get, cb, onErr, key){
   const ck = key && LS_UID ? 'tc-c:'+LS_UID+':'+key : null;
   if (ck){ const c = cacheLer(ck); if (c !== undefined) try { cb(c); } catch(e){} }
