@@ -115,8 +115,8 @@
   .mut{color:var(--mut);font-size:13px}
   .badge{display:inline-flex;align-items:center;gap:4px;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}
   .badge.acc{background:rgba(31,159,227,.12);border-color:rgba(31,159,227,.35);color:var(--acc)}
-  .photo{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--card2)}
-  .ph-wait{width:100%;aspect-ratio:1/1;background:linear-gradient(90deg,var(--card2),#262a30,var(--card2));background-size:200% 100%;animation:sh 1.2s infinite}
+  .photo{width:100%;height:auto;max-height:80vh;object-fit:contain;display:block;background:#000}
+  .ph-wait{width:100%;aspect-ratio:4/5;background:linear-gradient(90deg,var(--card2),#262a30,var(--card2));background-size:200% 100%;animation:sh 1.2s infinite}
   @keyframes sh{to{background-position:-200% 0}}
   .acts{display:flex;gap:18px;padding:10px 14px 4px}
   .acts button{background:none;border:0;display:flex;align-items:center;gap:6px;padding:4px 0;font-weight:600}
@@ -163,7 +163,7 @@
   .sheet-h h2{margin:0}
   .x{background:var(--card2);border:0;border-radius:50%;width:34px;height:34px;font-size:18px}
   .drop{border:2px dashed var(--line);border-radius:16px;aspect-ratio:4/5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--mut);position:relative;overflow:hidden;background:var(--card2)}
-  .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
   .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .drop svg{width:44px;height:44px}
   .cm{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
@@ -999,7 +999,7 @@ function openCheckin(){
   let photo = null, acts = ['Musculação'], chId = null;
   const t = today();
   let date = t;
-  const drop = el('div',{class:'drop', style:'aspect-ratio:1/1'});
+  const drop = el('div',{class:'drop', style:'aspect-ratio:4/5'});
   const camIn = el('input',{type:'file', accept:'image/*', style:'display:none', 'aria-label':'Tirar foto com a câmera'});
   const galIn = el('input',{type:'file', accept:'image/*', style:'display:none', 'aria-label':'Escolher da galeria'});
   const empty = () => { const ic = el('div'); ic.innerHTML = ICON.cam; drop.replaceChildren(ic, el('div',{class:'nm',text:'Foto do treino'}), el('div',{class:'mut',text:'Obrigatória · use os botões abaixo'})); };
@@ -2341,7 +2341,15 @@ async function storyBlob(k){
   // fundo: a foto ocupa a tela toda
   const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0, B.bg2); g.addColorStop(1, B.bg1); ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
   const src = await getPhoto(k.id); let temFoto = false;
-  if (src){ try { const im = await loadImg(src); const sc = Math.max(W/im.width, H/im.height); const iw = im.width*sc, ih = im.height*sc; ctx.drawImage(im, (W-iw)/2, (H-ih)/2.4, iw, ih); temFoto = true; } catch(e){} }
+  if (src){ try {
+    const im = await loadImg(src);
+    // fundo: a própria foto ampliada e desfocada (funciona também no iPhone: reduz bem pequeno e amplia)
+    const sc0 = Math.max(W/im.width, H/im.height), mini = document.createElement('canvas'); mini.width = 36; mini.height = 64;
+    const mc = mini.getContext('2d'); mc.imageSmoothingQuality = 'high'; mc.drawImage(im, (36 - im.width*sc0*36/W)/2, (64 - im.height*sc0*64/H)/2, im.width*sc0*36/W, im.height*sc0*64/H);
+    ctx.drawImage(mini, 0, 0, W, H); ctx.fillStyle = 'rgba(3,6,11,.45)'; ctx.fillRect(0,0,W,H);
+    // a foto inteira, sem cortar: ocupa a largura toda (ou a altura toda, se for bem comprida)
+    const sc = Math.min(W/im.width, H/im.height); const iw = im.width*sc, ih = im.height*sc;
+    ctx.drawImage(im, (W-iw)/2, ih >= H - 4 ? 0 : Math.max(0, (H-ih)/2.4), iw, ih); temFoto = true; } catch(e){} }
   if (!temFoto){ const rg = ctx.createRadialGradient(W*.8, H*.25, 20, W*.8, H*.25, 1100); rg.addColorStop(0, B.glow); rg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = rg; ctx.fillRect(0,0,W,H); }
   // sombras leves em cima e embaixo, para o texto aparecer sem cobrir a pessoa
   let sg = ctx.createLinearGradient(0,0,0,300); sg.addColorStop(0,'rgba(0,0,0,.6)'); sg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle = sg; ctx.fillRect(0,0,W,300);
