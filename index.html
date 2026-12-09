@@ -1166,9 +1166,26 @@ function chHeader(c){
     el('h3',{text:c.name, style:'margin-top:6px;font-size:18px'}),
     c.kind === 'desafio' ? el('div',{class:'mut', style:'font-size:13px;margin-top:2px', text:'👥 '+(((S.groups.find(x => x.id === c.group) || {}).name) || 'Grupo')+' · criado por '+nick(c.by)}) : null,
     el('div',{class:'mut',text:fmtDate(c.start)+' a '+fmtDate(c.end)+' · '+total+' dias · '+participants(c).length+' participantes'}),
+    c.premio ? el('div',{style:'margin-top:10px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,rgba(255,210,74,.18),rgba(255,210,74,.04));border:1px solid rgba(255,210,74,.35);display:flex;gap:10px;align-items:center'},
+      el('span',{style:'font-size:24px', text:'🎁'}), el('div',{style:'flex:1'}, el('div',{class:'mut', style:'font-size:11px;font-weight:700;letter-spacing:.05em', text:'PRÊMIO'}), el('div',{style:'font-weight:700', text:c.premio}))) : null,
     c.desc ? el('p',{style:'margin:10px 0 0;line-height:1.45;white-space:pre-wrap', text:c.desc}) : null,
     el('div',{class:'bar'}, el('i',{style:'width:'+Math.round(done/total*100)+'%'})),
-    el('div',{class:'mut', style:'margin-top:6px', text:lbl}));
+    s === 'on' ? contagem(c) : el('div',{class:'mut', style:'margin-top:6px', text:lbl}));
+}
+// contagem regressiva até o fim do desafio (atualiza a cada minuto)
+function contagem(c){
+  const box = el('div',{style:'display:flex;gap:6px;margin-top:10px'});
+  const desenha = () => {
+    if (!box.isConnected && box.dataset.ok) return clearInterval(tm);
+    box.dataset.ok = 1;
+    const [y,m,d] = c.end.split('-').map(Number), fim = new Date(y, m-1, d, 23, 59, 59).getTime(), ms = Math.max(0, fim - Date.now());
+    const dd = Math.floor(ms / 864e5), hh = Math.floor(ms % 864e5 / 36e5), mm = Math.floor(ms % 36e5 / 6e4);
+    box.replaceChildren(...[[dd,'dias'],[hh,'horas'],[mm,'min']].map(([v, n]) => el('div',{style:'flex:1;text-align:center;padding:8px 4px;border-radius:12px;background:var(--card2)'},
+      el('div',{style:'font-size:22px;font-weight:800;font-family:"Barlow Condensed",sans-serif', text:String(v).padStart(2,'0')}), el('div',{class:'mut', style:'font-size:11px', text:n}))),
+      el('div',{class:'mut', style:'align-self:center;font-size:11px;width:56px;line-height:1.2', text:'para o fim do desafio'}));
+  };
+  const tm = setInterval(desenha, 60000); desenha();
+  return box;
 }
 
 
@@ -2162,6 +2179,120 @@ async function listaComprasSheet(D, nome){
   sheet('🛒 Lista de compras', box);
 }
 
+
+// ---------- check-in da dieta: o aluno marca as refeições que cumpriu no dia ----------
+// fica em sessoes/<uid>/dieta/<data> = {date, feitas:[nomes], total}
+async function carregaDietaLog(uid){
+  try { const snap = await S.db.collection('sessoes/'+uid+'/dieta').get(); return snap.docs.map(d => ({id:d.id, ...d.data()})); } catch(e){ return []; }
+}
+function adesaoDieta(logs, dias){
+  const t = today(); let feitas = 0, total = 0, ultimoTotal = 0;
+  for (const l of logs) if (l.total) ultimoTotal = Math.max(ultimoTotal, l.total);
+  for (let i = 0; i < dias; i++){ const d = addDays(t, -i), l = logs.find(x => x.date === d); feitas += l ? (l.feitas || []).length : 0; total += l && l.total ? l.total : ultimoTotal; }
+  return {feitas, total, pct: total ? Math.round(feitas / total * 100) : null};
+}
+async function marcarRefeicao(D, r){
+  const t = today(), path = 'sessoes/'+S.me+'/dieta/'+t;
+  const atual = (S.dLog && S.dLog.date === t) ? S.dLog : {date:t, feitas:[]};
+  const feitas = new Set(atual.feitas || []); feitas.has(r.nome) ? feitas.delete(r.nome) : feitas.add(r.nome);
+  const total = (D.refeicoes || []).filter(x => (x.itens || []).length).length;
+  S.dLog = {date:t, feitas:[...feitas], total}; render();
+  try { await S.db.doc(path).set(S.dLog); if (feitas.size === total) toast('Dieta do dia completa! 💪'); } catch(e){ toast('Não consegui salvar: '+e.message); }
+}
+
+
+// ---------- relatório mensal do aluno (PDF com a logo) ----------
+const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function relatorioSheet(uid){
+  const t = today(), [y, m] = t.split('-').map(Number);
+  const op = [[y, m], m === 1 ? [y - 1, 12] : [y, m - 1]];
+  sheet('📊 Relatório do mês', el('div',{},
+    el('div',{class:'mut', style:'margin-bottom:10px;line-height:1.45', text:'Um PDF com a sua logo: dias treinados, evolução das cargas, avaliação física e adesão à dieta no mês.'}),
+    ...op.map(([yy, mm]) => el('button',{class:'btn'+(mm === m ? '' : ' ghost'), style:'width:100%;margin-bottom:8px', text:MESES[mm-1]+' de '+yy+(mm === m ? ' (até hoje)' : ''), onclick:() => { closeSheet(); relatorioMensal(uid, yy, mm); }}))));
+}
+async function relatorioMensal(uid, ano, mes){
+  toast('Montando o relatório…');
+  try {
+    const mine = uid === S.me, pre = ano+'-'+String(mes).padStart(2,'0'), noMes = d => (d || '').startsWith(pre);
+    const sess = mine ? (S.sessoes || []) : ((S.fichaUser === uid && S.fichaSessoes) || (await S.db.collection('sessoes/'+uid).get()).docs.map(d => ({id:d.id, ...d.data()})));
+    const avs = (mine ? S.myAvs : (S.fichaUser === uid ? S.fichaAvs : null)) || (await S.db.collection('fichas/'+uid+'/avs').get()).docs.map(d => normAv({id:d.id, ...d.data()}));
+    const logs = await carregaDietaLog(uid);
+    const dias = new Set([...S.checkins.filter(k => k.u === uid && noMes(k.date)).map(k => k.date), ...sess.filter(x => noMes(x.date)).map(x => x.date)]);
+    const sessMes = sess.filter(x => noMes(x.date));
+    const nDias = new Date(ano, mes, 0).getDate(), hojeN = noMes(today()) ? +today().slice(8) : nDias;
+    // cargas: maior carga de trabalho no começo e no fim do mês, por exercício
+    const ex = new Map();
+    for (const x of sessMes.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''))) for (const it of (x.itens || [])){
+      const kg = Math.max(0, ...(it.sets || []).filter(z => !isWarm(z.t)).map(z => +z.kg || 0)); if (!kg) continue;
+      const e = ex.get(it.ex) || {nome:it.nome || exNome(it.ex), ini:kg, fim:kg, n:0}; e.fim = kg; e.n++; ex.set(it.ex, e);
+    }
+    const cargas = [...ex.values()].sort((a, b) => b.n - a.n || (b.fim - b.ini) - (a.fim - a.ini)).slice(0, 8);
+    const avOrd = (avs || []).slice().sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+    const fimMes = pre+'-'+String(nDias).padStart(2,'0'), avAte = avOrd.filter(a => (a.data || '') <= fimMes), ult = avAte[avAte.length-1], ant = avAte[avAte.length-2];
+    let adF = 0, adT = 0, ultT = 0; for (const l of logs) if (l.total) ultT = Math.max(ultT, l.total);
+    for (let d = 1; d <= hojeN; d++){ const ds = pre+'-'+String(d).padStart(2,'0'), l = logs.find(x => x.date === ds); adF += l ? (l.feitas || []).length : 0; adT += l && l.total ? l.total : ultT; }
+    // desenho (A4)
+    let logo = null; try { logo = await loadImg('img/logo1.png'); } catch(e){}
+    const PW = 595.28, PH = 841.89, K = 2.6, M = 34, LW = PW - 2*M, AZ = '#1593d0', AZE = '#0b2238', TX = '#14202e', CI = '#6b7785', FF = 'Inter, "Helvetica Neue", Arial, sans-serif';
+    const cv = document.createElement('canvas'); cv.width = Math.round(PW*K); cv.height = Math.round(PH*K); const c = cv.getContext('2d'); c.scale(K, K);
+    const fnt = (p, t) => { c.font = p+' '+t+'px '+FF; };
+    try { await document.fonts.ready; } catch(e){}
+    c.fillStyle = '#fff'; c.fillRect(0, 0, PW, PH);
+    const gr = c.createLinearGradient(0, 0, PW, 0); gr.addColorStop(0, '#071423'); gr.addColorStop(1, '#0f3352'); c.fillStyle = gr; c.fillRect(0, 0, PW, 118);
+    if (logo){ const lh = 86, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 4, 16, lw, lh); }
+    c.textAlign = 'right'; fnt(800, 21); c.fillStyle = '#fff'; c.fillText('RELATÓRIO MENSAL', PW - M, 50);
+    fnt(600, 13); c.fillStyle = '#7fd0f5'; c.fillText(nick(uid), PW - M, 70); fnt(500, 10); c.fillStyle = '#9fb3c6'; c.fillText(MESES[mes-1]+' de '+ano, PW - M, 88); c.textAlign = 'left';
+    const titulo = (txt, y) => { fnt(800, 12.5); c.fillStyle = AZE; c.fillText(txt, M, y); c.fillStyle = AZ; c.fillRect(M, y + 5, 26, 2.5); };
+    // números do mês
+    const caixas = [[String(dias.size), 'dias treinados'], [String(sessMes.length), 'treinos registrados'], [(dias.size / (hojeN / 7)).toFixed(1).replace('.', ','), 'treinos por semana'], [adT ? Math.round(adF / adT * 100)+'%' : '—', 'adesão à dieta']];
+    const cw = (LW - 30) / 4;
+    caixas.forEach(([v, n], i) => { const x = M + i*(cw + 10); c.fillStyle = '#f3f8fc'; rr(c, x, 134, cw, 58, 10); c.fill(); c.textAlign = 'center'; fnt(800, 20); c.fillStyle = AZE; c.fillText(v, x + cw/2, 162); fnt(600, 8); c.fillStyle = CI; c.fillText(n.toUpperCase(), x + cw/2, 180); c.textAlign = 'left'; });
+    // calendário
+    let y = 222; titulo('Dias de treino', y); y += 18;
+    const prim = (new Date(ano, mes-1, 1).getDay() + 6) % 7, cel = (LW - 6*6) / 7;
+    fnt(700, 8); c.fillStyle = CI; c.textAlign = 'center'; ['SEG','TER','QUA','QUI','SEX','SÁB','DOM'].forEach((d, i) => c.fillText(d, M + i*(cel + 6) + cel/2, y + 8)); y += 14;
+    for (let d = 1; d <= nDias; d++){ const pos = prim + d - 1, col = pos % 7, lin = Math.floor(pos / 7), x = M + col*(cel + 6), yy = y + lin*24, ds = pre+'-'+String(d).padStart(2,'0'), ok = dias.has(ds);
+      c.fillStyle = ok ? AZ : (d > hojeN ? '#fafbfc' : '#f1f4f7'); rr(c, x, yy, cel, 20, 6); c.fill(); fnt(ok ? 800 : 500, 9); c.fillStyle = ok ? '#fff' : CI; c.fillText(String(d), x + cel/2, yy + 13.5); }
+    c.textAlign = 'left'; y += Math.ceil((prim + nDias) / 7) * 24 + 22;
+    // cargas
+    titulo('Evolução das cargas no mês', y); y += 20;
+    if (!cargas.length){ fnt(400, 10); c.fillStyle = CI; c.fillText('Nenhum treino com carga registrado no logbook neste mês.', M, y + 4); y += 22; }
+    else for (const e of cargas){ const d = Math.round((e.fim - e.ini) * 10) / 10;
+      c.fillStyle = '#f7fafc'; rr(c, M, y - 11, LW, 22, 6); c.fill();
+      fnt(600, 10); c.fillStyle = TX; c.fillText(e.nome.length > 48 ? e.nome.slice(0, 46)+'…' : e.nome, M + 10, y + 3.5);
+      c.textAlign = 'right'; fnt(500, 10); c.fillStyle = CI; c.fillText(String(e.ini).replace('.', ',')+' → ', PW - M - 92, y + 3.5);
+      fnt(800, 10); c.fillStyle = AZE; c.fillText(String(e.fim).replace('.', ',')+' kg', PW - M - 52, y + 3.5);
+      fnt(800, 10); c.fillStyle = d > 0 ? '#16a34a' : d < 0 ? '#dc2626' : CI; c.fillText(d > 0 ? '+'+String(d).replace('.', ',') : d < 0 ? String(d).replace('.', ',') : '=', PW - M - 10, y + 3.5); c.textAlign = 'left';
+      y += 25; }
+    y += 14;
+    // avaliação
+    titulo('Avaliação física', y); y += 20;
+    if (!ult){ fnt(400, 10); c.fillStyle = CI; c.fillText('Sem avaliação registrada até este mês.', M, y + 4); y += 22; }
+    else {
+      fnt(500, 9.5); c.fillStyle = CI; c.fillText('Última: '+fmtDate(ult.data)+(ant ? '  ·  comparada com '+fmtDate(ant.data) : ''), M, y); y += 12;
+      const lin = [['Peso', 'peso', 1, ' kg', null], ['% Gordura', 'pg', 1, '%', true], ['Massa magra', 'kgM', 1, ' kg', false], ['Massa gorda', 'kgG', 1, ' kg', true]].filter(([, k]) => +ult[k] > 0);
+      const bw = (LW - (lin.length - 1)*10) / Math.max(1, lin.length);
+      lin.forEach(([n, k, dc, u, menor], i) => { const x = M + i*(bw + 10), v = +ult[k], p = ant ? +ant[k] : null, d = p ? Math.round((v - p) * 10) / 10 : null;
+        c.fillStyle = '#f3f8fc'; rr(c, x, y, bw, 56, 10); c.fill(); c.textAlign = 'center';
+        fnt(800, 16); c.fillStyle = AZE; c.fillText(v.toFixed(dc).replace('.', ',')+u, x + bw/2, y + 24);
+        fnt(700, 9); c.fillStyle = d == null || d === 0 || menor === null ? CI : ((d < 0) === menor ? '#16a34a' : '#dc2626');
+        c.fillText(d == null ? '' : (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '= ')+(d ? String(d).replace('.', ',') : '')+(d ? u : ''), x + bw/2, y + 38);
+        fnt(600, 7.5); c.fillStyle = CI; c.fillText(n.toUpperCase(), x + bw/2, y + 50); c.textAlign = 'left'; });
+      y += 70;
+    }
+    // recado
+    const msg = dias.size >= hojeN / 7 * 4 ? 'Mês excelente! Constância é o que traz resultado. Bora manter! 💪' : dias.size >= hojeN / 7 * 2.5 ? 'Bom mês! Dá para subir um pouco a frequência no próximo. Bora!' : 'O próximo mês é uma nova chance: foco em treinar pelo menos 3 vezes por semana.';
+    c.fillStyle = '#fff7e6'; rr(c, M, y, LW, 40, 10); c.fill(); c.fillStyle = '#f59e0b'; rr(c, M, y, 4, 40, 2); c.fill();
+    fnt(600, 10.5); c.fillStyle = TX; c.fillText(msg, M + 14, y + 24);
+    c.strokeStyle = '#e3eaf1'; c.lineWidth = .8; c.beginPath(); c.moveTo(M, PH - 30); c.lineTo(PW - M, PH - 30); c.stroke();
+    fnt(600, 8.5); c.fillStyle = CI; c.fillText('Travagli Personal · Léo Travagli', M, PH - 16); c.textAlign = 'right'; c.fillText('Gerado em '+fmtDate(today()), PW - M, PH - 16); c.textAlign = 'left';
+    const url = cv.toDataURL('image/jpeg', .92), bin = atob(url.split(',')[1]), bytes = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+    const blob = pdfDeJpegs([{bytes, w:cv.width, h:cv.height}]);
+    await compartilharArquivo(blob, 'Relatório '+MESES[mes-1]+' '+ano+' - '+nick(uid)+'.pdf');
+    return blob;
+  } catch(e){ console.warn(e); toast('Não consegui montar o relatório: '+(e.message || e)); }
+}
+
 function dietaView(){
   const D = S.myDieta, wrap = el('div');
   wrap.append(el('h2',{text:'Plano alimentar'}));
@@ -2174,21 +2305,29 @@ function dietaView(){
   const tot = macDia(D);
   wrap.append(el('div',{class:'row', style:'gap:8px;margin-bottom:12px'},
     el('button',{class:'btn ghost', style:'flex:1', text:'📄 PDF', onclick:() => gerarPdfDieta(D, nick(S.me))}),
-    el('button',{class:'btn ghost', style:'flex:1', text:'🛒 Lista de compras', onclick:() => listaComprasSheet(D)})));
+    el('button',{class:'btn ghost', style:'flex:1', text:'🛒 Compras', onclick:() => listaComprasSheet(D)})));
   wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px'},
     el('div',{class:'mut', style:'font-size:12px', text:'Total do dia'+(D.upd ? ' · atualizado em '+fmtDate(new Date(D.upd).toISOString().slice(0,10)) : '')}),
     el('div',{style:'font-size:30px;font-weight:800;margin-top:2px', text:r0(tot.kcal)+' kcal'}),
     el('div',{class:'row', style:'gap:8px;margin-top:10px'}, ...[['Proteína', tot.p, '#22c55e'], ['Carbo', tot.c, '#f59e0b'], ['Gordura', tot.g, '#ef4444']].map(([n, v, cor]) =>
       el('div',{style:'flex:1;text-align:center;padding:10px 4px;border-radius:14px;background:var(--card2)'},
         el('div',{style:'font-size:20px;font-weight:800;color:'+cor, text:r0(v)+' g'}), el('div',{class:'mut', style:'font-size:12px', text:n}))))));
+  if (!S.prev && (!S.dLog || S.dLog.date !== today()) && S.dLogLendo !== today()){ S.dLogLendo = today();
+    S.db.doc('sessoes/'+S.me+'/dieta/'+today()).get().then(d => { S.dLog = d.exists ? d.data() : {date:today(), feitas:[]}; schedule(); }).catch(() => {}); }
+  const feitasHoje = new Set((S.dLog && S.dLog.date === today() && S.dLog.feitas) || []);
+  const nRef = D.refeicoes.filter(r => (r.itens || []).length).length;
+  wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px;display:flex;align-items:center;gap:12px'},
+    el('div',{style:'font-size:26px', text: feitasHoje.size >= nRef ? '🏆' : '✅'}),
+    el('div',{style:'flex:1'}, el('div',{class:'nm', text:'Hoje: '+feitasHoje.size+' de '+nRef+' refeições'}), el('div',{class:'mut', style:'font-size:12px', text:'Toque em "Fiz" em cada refeição que você cumpriu. O Léo acompanha.'}))));
   for (const r of D.refeicoes){
     if (!(r.itens || []).length) continue;
-    const mr = macRef(r);
-    wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
+    const mr = macRef(r), fiz = feitasHoje.has(r.nome);
+    wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'+(fiz ? ';border-color:rgba(34,197,94,.55)' : '')},
       el('div',{class:'row', style:'align-items:baseline;gap:8px'},
         r.hora ? el('span',{class:'mut', style:'font-size:13px;font-weight:700', text:r.hora}) : null,
         el('div',{class:'nm', style:'flex:1', text:r.nome}),
-        el('span',{class:'mut', style:'font-size:13px', text:r0(mr.kcal)+' kcal'})),
+        el('span',{class:'mut', style:'font-size:13px', text:r0(mr.kcal)+' kcal'}),
+        S.prev ? null : el('button',{class:'chip'+(fiz ? ' on' : ''), style:'margin-left:6px;padding:6px 12px;font-size:13px'+(fiz ? ';background:#16a34a;border-color:#16a34a' : ''), text: fiz ? '✓ Fiz' : 'Fiz', onclick:() => marcarRefeicao(D, r)})),
       ...r.itens.map(it => el('div',{style:'padding:9px 0;border-top:1px solid var(--line);margin-top:8px'},
         el('div',{class:'row', style:'gap:8px'}, el('div',{style:'flex:1;font-weight:600', text:it.nome}), el('b',{style:'text-align:right', text: it.un ? fmtN(it.n)+' '+(+it.n > 1 ? plUn(it.un) : it.un) : r0(it.q)+' g'})),
         it.un ? el('div',{class:'mut', style:'font-size:12px;text-align:right;margin-top:-2px', text:r0(it.q)+' g'}) : aproxTxt(it) ? el('div',{class:'mut', style:'font-size:12px;text-align:right;margin-top:-2px', text:aproxTxt(it)}) : null,
@@ -2414,7 +2553,9 @@ function areaView(uid, f, avs){
     wrap.append(el('h2',{text:'Meu plano'}));
     // treinos montados pelo Léo, separados em Musculação, Hyrox e Cardio
     const nT = (S.assignedList || []).filter(t => !isMusc(t) || (t.itens || []).length).length;
-    wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin:0 0 14px', text:'🏋️ Meus treinos'+(nT ? ' ('+nT+')' : '')+' →', onclick:() => go('treino')}));
+    wrap.append(el('div',{class:'row', style:'gap:8px;margin:0 0 14px'},
+      el('button',{class:'btn ghost', style:'flex:1', text:'🏋️ Meus treinos'+(nT ? ' ('+nT+')' : '')+' →', onclick:() => go('treino')}),
+      S.prev ? null : el('button',{class:'btn ghost', style:'flex:1', text:'📊 Relatório do mês', onclick:() => relatorioSheet(uid)})));
   }
   const pi = planInfo(f);
   // plano
@@ -2604,14 +2745,52 @@ function fotoImg(path, st){
 function posesCard(avs){
   const com = [...avs].filter(a => a.fotos && Object.keys(a.fotos).length).sort((a, b) => (a.data || '').localeCompare(b.data || ''));
   if (!com.length) return null;
-  const ult = com[com.length-1], pri = com.length > 1 ? com[0] : null;
+  const ult = com[com.length-1], pri = com.length > 1 ? (com.slice(0, -1).find(a => a.id === S.poseA) || com[0]) : null;
   const poses = POSES.filter(([k]) => ult.fotos[k] || (pri && pri.fotos[k]));
   const cur = poses.find(([k]) => k === S.poseK) || poses[0];
   const lado = (a, rot) => el('div',{style:'flex:1;min-width:0'}, el('div',{class:'mut', style:'font-size:12px;margin-bottom:4px', text:rot+' · '+fmtDate(a.data)}), a.fotos[cur[0]] ? fotoImg(a.fotos[cur[0]]) : el('div',{class:'mut pose-img', style:'font-size:12px;padding:30px 0;text-align:center', text:'Sem esta foto'}));
   return el('div',{class:'card pad', style:'margin-top:12px'},
     el('div',{class:'row'}, el('div',{class:'nm', text:'📸 Fotos'}), el('span',{class:'mut', style:'margin-left:auto;font-size:11px', text:'só você e o Léo veem'})),
     el('div',{class:'chips', style:'margin:8px 0 10px'}, ...poses.map(([k, l]) => el('button',{class:'chip'+(k === cur[0] ? ' on' : ''), text:l, onclick:() => { S.poseK = k; render(); }}))),
-    el('div',{class:'row', style:'gap:8px;align-items:flex-start'}, pri ? lado(pri, 'Primeira') : null, lado(ult, pri ? 'Última' : 'Avaliação')));
+    com.length > 2 ? el('div',{class:'chips', style:'margin:0 0 10px'}, el('span',{class:'mut', style:'font-size:12px;align-self:center', text:'Comparar com:'}),
+      ...com.slice(0, -1).map(a => el('button',{class:'chip'+(a.id === pri.id ? ' on' : ''), style:'padding:5px 10px;font-size:12px', text:fmtDate(a.data), onclick:() => { S.poseA = a.id; render(); }}))) : null,
+    el('div',{class:'row', style:'gap:8px;align-items:flex-start'}, pri ? lado(pri, 'Antes') : null, lado(ult, pri ? 'Depois' : 'Avaliação')),
+    pri && pri.fotos[cur[0]] && ult.fotos[cur[0]] ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:10px', text:'📲 Montagem antes × depois', onclick:() => montagemEvolucao(pri, ult, cur[0])}) : null);
+}
+// montagem antes × depois (1080×1350, formato do feed do Instagram)
+async function montagemEvolucao(a1, a2, pose){
+  const box = el('div',{class:'center', style:'min-height:200px;justify-content:center'}, el('div',{class:'mut', text:'Montando a imagem…'}));
+  sheet('Antes × depois', el('div',{}, box));
+  try {
+    const [u1, u2] = await Promise.all([fotoUrl(a1.fotos[pose]), fotoUrl(a2.fotos[pose])]);
+    const [i1, i2] = await Promise.all([loadImg(u1), loadImg(u2)]);
+    let logo = null; try { logo = await loadImg('img/logo1.png'); } catch(e){}
+    const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#071423'); g.addColorStop(1, '#03070d'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    try { await document.fonts.load('800 60px "Barlow Condensed"'); } catch(e){}
+    if (logo){ const lh = 120, lw = logo.width * lh / logo.height; c.drawImage(logo, (W - lw)/2, 34, lw, lh); }
+    const PX = 30, GAP = 20, FW = (W - 2*PX - GAP) / 2, FY = 190, FH = 860;
+    const cobre = (im, x) => { const sc = Math.max(FW / im.width, FH / im.height), iw = im.width*sc, ih = im.height*sc;
+      c.save(); rr(c, x, FY, FW, FH, 26); c.clip(); c.drawImage(im, x + (FW - iw)/2, FY + (FH - ih)/2.6, iw, ih);
+      const sh = c.createLinearGradient(0, FY + FH - 160, 0, FY + FH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.75)'); c.fillStyle = sh; c.fillRect(x, FY + FH - 160, FW, 160); c.restore(); };
+    cobre(i1, PX); cobre(i2, PX + FW + GAP);
+    const rotulo = (txt, data, x, cor) => { c.textAlign = 'left'; c.fillStyle = cor; c.font = '800 54px "Barlow Condensed", sans-serif'; c.fillText(txt, x + 26, FY + FH - 58); c.fillStyle = '#cfe3f3'; c.font = '600 26px Inter, sans-serif'; c.fillText(fmtDate(data), x + 26, FY + FH - 24); };
+    rotulo('ANTES', a1.data, PX, '#ffffff'); rotulo('DEPOIS', a2.data, PX + FW + GAP, '#5cc8ff');
+    // números
+    const dif = (k, dec, suf) => { const v1 = +a1[k], v2 = +a2[k]; if (!(v1 > 0) || !(v2 > 0)) return null; const d = Math.round((v2 - v1) * Math.pow(10, dec)) / Math.pow(10, dec); return (d > 0 ? '+' : '')+String(d).replace('.', ',')+suf; };
+    const itens = [['PESO', dif('peso', 1, ' kg')], ['% GORDURA', dif('pg', 1, '%')], ['MASSA MAGRA', dif('kgM', 1, ' kg')]].filter(x => x[1]);
+    const dias = Math.max(1, diffDays(a1.data, a2.data));
+    const BY = FY + FH + 34, bw = (W - 2*PX - (itens.length - 1)*16) / Math.max(1, itens.length);
+    itens.forEach(([n, v], i) => { const x = PX + i*(bw + 16); c.fillStyle = 'rgba(255,255,255,.06)'; rr(c, x, BY, bw, 118, 22); c.fill();
+      c.textAlign = 'center'; c.fillStyle = '#ffffff'; c.font = '800 52px "Barlow Condensed", sans-serif'; c.fillText(v, x + bw/2, BY + 62); c.fillStyle = '#8fa6bb'; c.font = '700 20px Inter, sans-serif'; c.fillText(n, x + bw/2, BY + 96); });
+    c.textAlign = 'center'; c.fillStyle = '#8fa6bb'; c.font = '600 24px Inter, sans-serif';
+    c.fillText(dias+' dias de evolução · '+BRAND.tag, W/2, H - 30);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .93));
+    const url = URL.createObjectURL(blob);
+    box.replaceChildren(el('img',{src:url, alt:'Antes e depois', style:'width:100%;max-width:320px;border-radius:14px;border:1px solid var(--line);margin-bottom:14px'}),
+      el('button',{class:'btn', text:'📲 Compartilhar', onclick:() => compartilharArquivo(blob, 'evolucao-'+a2.data+'.jpg')}),
+      el('div',{class:'mut', style:'margin-top:10px;font-size:12.5px;line-height:1.45', text:'Formato do feed do Instagram (4:5). Só poste com a autorização do aluno.'}));
+  } catch(e){ console.warn(e); box.replaceChildren(el('div',{class:'mut', text:'Não consegui montar a imagem (as fotos precisam carregar). Tente de novo.'})); }
 }
 // Léo coloca as fotos de pose de uma avaliação pelo celular
 function fotoLeve(file){
@@ -2780,10 +2959,18 @@ function fichaView(){
       el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Hyrox', onclick:() => openHx(id, null)}),
       el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Cardio', onclick:() => openCx(id, null)})),
     el('div',{class:'row', style:'gap:8px;margin-top:8px'},
-      el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }})),
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }}),
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'📊 Relatório do mês', onclick:() => relatorioSheet(id)})),
     trs.length ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'📚 Copiar estes treinos para a biblioteca', onclick:() => copiarParaBiblio(id, trs)}) : null));
+  if (S.dLogsFor !== id){ S.dLogsFor = id; S.dLogs = null; carregaDietaLog(id).then(l => { if (S.dLogsFor === id){ S.dLogs = l; schedule(); } }); }
+  const ad7 = S.dLogs ? adesaoDieta(S.dLogs, 7) : null, ad30 = S.dLogs ? adesaoDieta(S.dLogs, 30) : null;
   wrap.append(el('div',{class:'card pad', style:'margin-top:12px'}, el('div',{class:'nm', text:'🥗 Plano alimentar'}),
     el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Refeições com alimentos da tabela TACO, quantidades, trocas, calorias e macros. O aluno vê na aba Dieta.'}),
+    ad7 && ad7.total ? el('div',{class:'row', style:'gap:8px;margin-top:10px'},
+      ...[['7 dias', ad7], ['30 dias', ad30]].map(([n, a]) => el('div',{style:'flex:1;text-align:center;padding:10px 4px;border-radius:12px;background:var(--card2)'},
+        el('div',{style:'font-size:20px;font-weight:800;color:'+(a.pct >= 80 ? '#22c55e' : a.pct >= 50 ? '#f59e0b' : '#ef4444'), text:a.pct+'%'}),
+        el('div',{class:'mut', style:'font-size:11px', text:'adesão · '+n+' ('+a.feitas+'/'+a.total+')'})))) :
+      el('div',{class:'mut', style:'font-size:12px;margin-top:8px', text: S.dLogs ? 'O aluno ainda não marcou refeições feitas.' : 'Carregando adesão…'}),
     el('button',{class:'btn sm', style:'width:100%;margin-top:10px', text:'Montar / editar plano alimentar', onclick:() => openDieta(id)})));
   // avaliações
   const avs = S.fichaAvs;
@@ -3038,6 +3225,13 @@ function offerStory(k){
   const go2 = el('button',{class:'btn', text:'📸 Criar story do treino', onclick:() => openStory(k)});
   sheet('Treino registrado! 💪', el('div',{}, el('p',{class:'mut', style:'margin-top:0;line-height:1.5', text:'Quer mostrar no Instagram? A gente monta uma imagem de story com a sua foto, os seus dias seguidos e a sua posição no desafio.'}), go2, el('div',{style:'height:8px'}), el('button',{class:'btn ghost', text:'Agora não', onclick:closeSheet})));
 }
+// compartilha uma imagem/arquivo: no celular abre a lista (Instagram, WhatsApp, Salvar imagem…); no computador baixa
+async function compartilharArquivo(blob, nome){
+  const file = new File([blob], nome, {type:blob.type});
+  try { if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return true; } } catch(e){ if (e && e.name === 'AbortError') return false; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast('Imagem salva nos downloads'); return true;
+}
 async function openStory(k){
   const box = el('div',{class:'center', style:'min-height:200px;justify-content:center'}, el('div',{class:'mut', text:'Montando a imagem…'}));
   sheet('Story do treino', el('div',{}, box));
@@ -3049,7 +3243,7 @@ async function openStory(k){
   const btn = el('button',{class:'btn', text:'📲 Compartilhar no Instagram', onclick: async () => {
     if (!dl) return;
     btn.disabled = true;
-    try { await dl.save({filename: BRAND.file+'-treino-'+k.date+'.jpg', data: blob}); toast('Pronto! Agora é só postar 📸'); }
+    try { if (await compartilharArquivo(blob, BRAND.file+'-treino-'+k.date+'.jpg')) toast('Pronto! Agora é só postar 📸'); }
     catch(e){ if (e && e.code === 'declined') {} else if (e && e.code === 'rate_limited') toast('Espere um instante e tente de novo'); else toast('Não deu para salvar aqui. Segure a imagem para salvar.'); }
     btn.disabled = false;
   }});
@@ -3103,6 +3297,7 @@ function editChallenge(c, grupo){
   const doGrupo = !!gId;
   const name = el('input',{value:c.name, maxlength:50, placeholder:'Ex.: Desafio 30 dias de dezembro'});
   const desc = el('textarea',{rows:3, maxlength:500, placeholder:'Regras, prêmio, recado para os alunos… (opcional)'}); desc.value = c.desc || '';
+  const premio = el('input',{value:c.premio || '', maxlength:80, placeholder:'Ex.: 1 mês de consultoria grátis, camiseta… (opcional)'});
   const start = el('input',{type:'date', value:c.start});
   const end = el('input',{type:'date', value:c.end});
   let everyone = !doGrupo && !!c.everyone; const sel = new Set(c.members || []);
@@ -3136,7 +3331,7 @@ function editChallenge(c, grupo){
     if (!everyone && !sel.size) return toast('Escolha pelo menos um participante');
     save.disabled = true;
     if (doGrupo && sel.size < 2) return toast('Escolha pelo menos 2 participantes');
-    const data = {name:n.slice(0,50), desc:desc.value.trim().slice(0,500), start:start.value, end:end.value, everyone, members:everyone ? [] : [...sel], updated:Date.now()};
+    const data = {name:n.slice(0,50), desc:desc.value.trim().slice(0,500), premio:premio.value.trim().slice(0,80), start:start.value, end:end.value, everyone, members:everyone ? [] : [...sel], updated:Date.now()};
     if (doGrupo){ data.kind = 'desafio'; data.group = gId; data.by = c.by || S.me; data.everyone = false; }
     const col = doGrupo ? 'groups' : 'challenges';
     const ref = isNew ? S.db.collection(col).doc() : S.db.doc(col+'/'+c.id);
@@ -3148,6 +3343,7 @@ function editChallenge(c, grupo){
     doGrupo ? el('div',{class:'badge acc', style:'margin-bottom:8px', text:'👥 Desafio do grupo '+((gObj && gObj.name) || '')}) : null,
     el('label',{text:'Nome do desafio'}), name,
     el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Início'}), start), el('div',{style:'flex:1'}, el('label',{text:'Fim'}), end)),
+    el('label',{text:'🎁 Prêmio'}), premio,
     el('label',{text:'Participantes'}), who,
     el('label',{text:'Descrição'}), desc,
     el('div',{class:'mut', style:'margin:12px 0;line-height:1.45', text:'Pontuação: 1 ponto por dia com check-in (com foto) dentro das datas do desafio.'}),
