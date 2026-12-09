@@ -1791,6 +1791,66 @@ function barraMac(nome, feito, meta, cor){
     meta ? el('div',{class:'bar'}, el('i',{style:'width:'+pct+'%;background:'+cor})) : null);
 }
 
+
+// ---------- modelos de dieta: salva um plano e gera versões com mais ou menos calorias (só mudando as quantidades) ----------
+const MOD_PATH = 'fichas/_modelos/dietas';
+const KCAL_MODELOS = [1200,1400,1600,1800,2000,2200,2400,2600,2800,3000];
+function escalaPlano(plano, fator){
+  const p = JSON.parse(JSON.stringify(plano));
+  const esc = it => {
+    if (it.un && it.ug){ it.n = Math.max(.5, Math.round(it.n * fator * 2) / 2); it.q = Math.round(it.n * it.ug * 10)/10; }
+    else it.q = Math.max(5, Math.round(it.q * fator / 5) * 5);
+  };
+  for (const r of (p.refeicoes || [])) for (const it of (r.itens || [])){
+    esc(it);
+    for (const t of (it.trocas || [])) if (!(t.auto && t.base)) esc(t);
+    ajustaTrocas(it);
+  }
+  p.meta = null; delete p.upd;
+  return p;
+}
+async function modelosSheet(E){
+  const D = E.plano, kcalAtual = Math.round(macDia(D).kcal);
+  const box = el('div',{}, el('div',{class:'mut', text:'Carregando modelos…'}));
+  sheet('Modelos de dieta', box);
+  let lista = [];
+  try { lista = (await S.db.collection(MOD_PATH).get()).docs.map(d => ({id:d.id, ...d.data()})); } catch(e){ toast('Erro: '+e.message); }
+  const grupos = new Map(); for (const m of lista){ if (!grupos.has(m.grupo)) grupos.set(m.grupo, []); grupos.get(m.grupo).push(m); }
+  // salvar o plano atual como modelo
+  const nome = el('input',{placeholder:'Nome do modelo (ex.: Hipertrofia padrão)', style:'width:100%'});
+  const sel = new Set(KCAL_MODELOS.filter(k => Math.abs(k - kcalAtual) >= 100));
+  const chips = el('div',{class:'chips', style:'margin-top:8px'});
+  const drawChips = () => chips.replaceChildren(...KCAL_MODELOS.map(k => el('button',{class:'chip'+(sel.has(k) ? ' on' : ''), text:k.toLocaleString('pt-BR'), onclick:() => { sel.has(k) ? sel.delete(k) : sel.add(k); drawChips(); }})));
+  drawChips();
+  const salvar = el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Salvar modelo e gerar as versões', disabled: kcalAtual < 300, onclick: async () => {
+    const n = nome.value.trim().slice(0, 60); if (!n) return toast('Dê um nome ao modelo');
+    salvar.disabled = true; salvar.textContent = 'Gerando…';
+    const grupo = newId(), ts = Date.now();
+    const base = JSON.parse(JSON.stringify(D)); base.meta = null; delete base.upd;
+    const versoes = [{kcal:kcalAtual, plano:base, base:true}, ...[...sel].sort((a,b) => a-b).map(k => { let fa = k / kcalAtual, p = escalaPlano(D, fa); for (let i = 0; i < 2; i++){ const r = macDia(p).kcal; if (r > 0){ fa *= k / r; p = escalaPlano(D, fa); } } return {kcal:k, plano:p}; })];
+    const ok = await w(async () => { for (const v of versoes) await S.db.doc(MOD_PATH+'/'+newId()).set({nome:n, grupo, ts, alvo:v.kcal, kcal:Math.round(macDia(v.plano).kcal), base:!!v.base, plano:v.plano}); }, 'Modelo salvo com '+versoes.length+' versões ✓');
+    if (ok) closeSheet(); else { salvar.disabled = false; salvar.textContent = 'Salvar modelo e gerar as versões'; }
+  }});
+  const kids = [
+    el('div',{class:'nm', text:'Salvar este plano como modelo'}),
+    el('div',{class:'mut', style:'font-size:12.5px;margin:4px 0 8px;line-height:1.45', text:'Este plano tem '+kcalAtual.toLocaleString('pt-BR')+' kcal. O app cria versões com as calorias marcadas, só aumentando ou diminuindo as quantidades (as trocas acompanham).'}),
+    nome, chips, salvar,
+    el('div',{class:'nm', style:'margin-top:20px', text:'Usar um modelo'})];
+  if (!grupos.size) kids.push(el('div',{class:'mut', style:'margin-top:6px', text:'Nenhum modelo salvo ainda.'}));
+  for (const [g, vs] of grupos){
+    vs.sort((a,b) => a.alvo - b.alvo);
+    kids.push(el('div',{class:'card pad', style:'margin-top:8px'},
+      el('div',{class:'row', style:'align-items:center'}, el('b',{style:'flex:1', text:vs[0].nome}),
+        el('button',{class:'link', style:'color:var(--mut);font-size:12px', text:'apagar', onclick:() => confirmSheet('Apagar o modelo "'+vs[0].nome+'"?', 'Apaga todas as '+vs.length+' versões. Os planos dos alunos não mudam.', async () => { await w(async () => { for (const v of vs) await S.db.doc(MOD_PATH+'/'+v.id).delete(); }, 'Modelo apagado'); }, 'Apagar')})),
+      el('div',{class:'chips', style:'margin-top:8px'}, ...vs.map(v => el('button',{class:'chip'+(v.base ? ' on' : ''), text:(v.base ? v.kcal : v.alvo).toLocaleString('pt-BR')+' kcal'+(v.base ? ' (original)' : ''), onclick:() => {
+        const usar = () => { const meta = E.plano && E.plano.meta; E.plano = {...JSON.parse(JSON.stringify(v.plano)), meta: meta || null}; closeSheet(); render(); toast('Modelo aplicado: '+v.kcal.toLocaleString('pt-BR')+' kcal. Revise e salve.'); };
+        if ((D.refeicoes || []).some(r => (r.itens || []).length)) confirmSheet('Usar "'+v.nome+'" – '+v.kcal.toLocaleString('pt-BR')+' kcal?', 'O plano que está montado aqui é substituído. Nada vai para o aluno até você salvar.', usar, 'Usar modelo');
+        else usar();
+      }})))));
+  }
+  box.replaceChildren(...kids);
+}
+
 // copiar refeição: duplicar no mesmo plano ou guardar para colar no plano de outro aluno
 function refCopiada(){ try { return JSON.parse(localStorage.getItem('tc-ref-copia') || 'null'); } catch(e){ return null; } }
 function copiarRefeicao(refs, ri){
@@ -1816,7 +1876,8 @@ function dietaEdView(){
   const tot = macDia(D), m = D.meta;
   wrap.append(el('div',{class:'card pad', style:'margin:10px 0'},
     el('div',{class:'row', style:'align-items:center'}, el('div',{class:'nm', style:'flex:1', text:'Total do dia'}),
-      el('button',{class:'btn sm ghost', text:'⚡ Gasto energético', onclick:() => gastoSheet(E.uid, D, meta => { D.meta = meta; render(); })})),
+      el('button',{class:'btn sm ghost', text:'📚 Modelos', style:'margin-right:6px', onclick:() => modelosSheet(E)}),
+      el('button',{class:'btn sm ghost', text:'⚡ Gasto', onclick:() => gastoSheet(E.uid, D, meta => { D.meta = meta; render(); })})),
     m ? el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Meta: '+m.kcal+' kcal ('+(m.eq || 'manual')+(m.get ? ', GET '+m.get : '')+')'}) : el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Sem meta. Toque em ⚡ para calcular pelo gasto energético.'}),
     barraMac('Calorias', tot.kcal, m && m.kcal, 'var(--acc)'),
     barraMac('Proteína', tot.p, m && m.p, '#22c55e'),
