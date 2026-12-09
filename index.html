@@ -1311,7 +1311,7 @@ function carregaAlimentos(){
   if (ALI) return Promise.resolve(ALI);
   if (!aliP) aliP = new Promise((res, rej) => {
     const sc = document.createElement('script'); sc.src = 'alimentos.js?v=1';
-    sc.onload = () => { ALI = new Map(); for (const a of (window.ALIMENTOS || [])) ALI.set('t'+a[0], {id:'t'+a[0], nome:nomeAmigavel(a[1], a[2]), orig:a[1], grupo:a[2], kcal:a[3], p:a[4], c:a[5], g:a[6]}); res(ALI); };
+    sc.onload = () => { ALI = new Map(); for (const a of (window.ALIMENTOS || [])) ALI.set('t'+a[0], {id:'t'+a[0], nome:nomeAmigavel(a[1], a[2], a[0]), orig:a[1], grupo:a[2], kcal:a[3], p:a[4], c:a[5], g:a[6]}); res(ALI); };
     sc.onerror = () => { aliP = null; rej(new Error('Não consegui carregar a tabela de alimentos')); };
     document.head.append(sc);
   });
@@ -1337,15 +1337,42 @@ const NOMES = {
   'Refrigerante tipo água tônica':'Água tônica',
   'Gelatina sabores variados pó':'Gelatina (pó)', 'Tomate com semente cru':'Tomate', 'Tomate salada':'Tomate salada', 'Mandioca farofa temperada':'Farofa de mandioca temperada'
 };
+const NOMES_ID = {5:'Arroz branco tipo 2 cozido',6:'Arroz branco tipo 2 cru',19:'Canjica crua',20:'Canjica com leite',23:'Mingau de milho infantil (pó)',24:'Mistura para vitamina (trigo, cevada e aveia)',
+25:'Cereal de milho',26:'Cereal de milho com açúcar (tipo Sucrilhos)',29:'Curau de milho verde',30:'Curau de milho verde (mistura em pó)',31:'Farinha de arroz',36:'Farinha láctea',
+37:'Massa de lasanha cozida',38:'Massa de lasanha crua',39:'Macarrão instantâneo (miojo)',40:'Macarrão (cru)',41:'Macarrão com ovos (cru)',42:'Amido de milho (Maizena)',45:'Milho verde em lata',
+46:'Mingau (pó)',47:'Pamonha',48:'Pão de aveia',49:'Pão de soja',50:'Pão de glúten',51:'Pão de milho',52:'Pão integral',54:'Pão doce (sovado)',59:'Massa de pastel crua',60:'Massa de pastel frita',
+61:'Pipoca',62:'Polenta',63:'Torrada (pão francês)',64:'Abóbora cabotiá cozida',65:'Abóbora cabotiá crua',66:'Abóbora menina crua',69:'Abóbora pescoço crua',
+86:'Mandioquinha cozida',87:'Mandioquinha crua',90:'Batata chips (pacote)',91:'Batata cozida',92:'Batata crua',93:'Batata frita',94:'Batata sauté',99:'Biscoito de polvilho',
+114:'Coentro desidratado',119:'Espinafre cru',120:'Espinafre refogado',121:'Farinha de mandioca',122:'Farinha de mandioca torrada',125:'Broto de feijão',135:'Folha de mostarda',136:'Nhoque de batata',
+138:'Palmito juçara',139:'Palmito pupunha',153:'Salsinha',154:'Seleta de legumes (lata)',158:'Extrato de tomate',159:'Molho de tomate pronto',160:'Purê de tomate',161:'Tomate (salada)',
+167:'Açaí com xarope de guaraná',168:'Polpa de açaí',171:'Ameixa em calda',173:'Ameixa em calda (escorrida)',176:'Bananada',184:'Cajá-manga',189:'Caqui',188:'Suco de caju concentrado',
+195:'Figo em calda',198:'Goiabada',199:'Goiabada cascão',224:'Doce de mamão em calda',227:'Doce de mamão verde em calda',234:'Suco de maracujá concentrado',245:'Pêssego em calda',258:'Suco de uva concentrado',
+263:'Margarina com sal',264:'Margarina sem sal',265:'Margarina com sal (interesterificada)',266:'Margarina sem sal (interesterificada)',
+273:'Abadejo assado',274:'Abadejo cozido',275:'Abadejo cru',276:'Abadejo grelhado',279:'Bacalhau cru (salgado)',280:'Bacalhau refogado',281:'Cação frito (empanado)',282:'Cação cozido',283:'Cação cru',
+284:'Camarão grande cozido',285:'Camarão grande cru',286:'Camarão frito com casca',288:'Curimbatá cru',289:'Curimbatá assado',290:'Curimbatá cozido',291:'Corvina de rio crua',293:'Corvina assada',294:'Corvina cozida',295:'Dourada crua',
+296:'Lambari cru (congelado)',297:'Lambari frito',298:'Lambari cru',299:'Manjuba frita (empanada)',301:'Merluza assada',302:'Merluza crua',303:'Merluza frita',304:'Pescada crua',305:'Pescada frita',
+306:'Pescada frita (empanada)',307:'Filé de pescada cru',308:'Filé de pescada frito',309:'Pescada ao escabeche',315:'Salmão grelhado (com pele)',316:'Salmão cru',317:'Salmão grelhado',321:'Sardinha crua',322:'Tucunaré cru',
+324:'Caldo de carne (tablete)',325:'Caldo de galinha (tablete)',328:'Acém cozido',329:'Acém cru',330:'Almôndega crua',331:'Almôndega frita',332:'Bucho cozido',333:'Bucho cru',338:'Charque cozido',339:'Charque cru',
+349:'Coxão duro cozido',350:'Coxão duro cru',351:'Coxão mole cozido',352:'Coxão mole cru',357:'Filé mignon cru',358:'Filé mignon grelhado',359:'Flanco cozido',360:'Flanco cru',
+363:'Lagarto cozido',364:'Lagarto cru',369:'Alcatra crua',370:'Alcatra grelhada',371:'Músculo cozido',372:'Músculo cru',376:'Patinho cru',377:'Patinho grelhado',378:'Peito bovino cozido',379:'Peito bovino cru',
+389:'Empada de frango assada',390:'Empada de frango crua',392:'Frango caipira com pele cozido',393:'Frango caipira sem pele cozido',415:'Hambúrguer cru',416:'Hambúrguer frito',417:'Hambúrguer grelhado',
+425:'Peru assado',426:'Peru cru',438:'Presunto (com gordura)',439:'Presunto magro',446:'Bebida láctea de pêssego',447:'Creme de leite',450:'Iogurte de abacaxi',451:'Iogurte de morango',452:'Iogurte de pêssego',
+465:'Queijo processado',466:'Petit suisse de morango',468:'Maria-mole',470:'Isotônico',491:'Achocolatado em pó',496:'Chocolate ao leite com castanha',497:'Chocolate diet',499:'Cocada',500:'Doce de abóbora',
+501:'Doce de leite',502:'Geleia de mocotó',503:'Xarope de glicose',504:'Maria-mole',505:'Maria-mole de coco queimado',512:'Cappuccino em pó',516:'Sal light',519:'Tempero pronto',520:'Azeitona preta',521:'Azeitona verde',
+522:'Chantilly (spray)',524:'Maionese',527:'Baião de dois',529:'Bife a cavalo',533:'Cuscuz nordestino',535:'Molho de cuxá',539:'Feijão tropeiro',542:'Macarrão à bolonhesa',545:'Salada de maionese',546:'Legumes no vapor',
+558:'Amendoim torrado',559:'Ervilha na vagem',560:'Ervilha em lata',587:'Amêndoa torrada',588:'Castanha de caju',589:'Castanha-do-pará',590:'Coco seco',591:'Coco verde',592:'Farinha de babaçu',593:'Gergelim',594:'Linhaça',597:'Nozes',
+9001:'Whey protein concentrado',9002:'Whey protein isolado',9003:'Pasta de amendoim',9004:'Creatina',9005:'Goma de tapioca',9008:'Iogurte proteico (tipo YoPRO)'};
 const cap1 = x => x.charAt(0).toUpperCase() + x.slice(1);
-function nomeAmigavel(n, grupo){
+function nomeAmigavel(n, grupo, id){
+  if (NOMES_ID[id]) return NOMES_ID[id];
   if (NOMES[n]) return NOMES[n];
   let m, x = n.replace(/^Lingüiça (frango|porco)/, 'Linguiça de $1').replace(/mingnon/g, 'mignon');
   if ((m = x.match(/^Frango (asa|coxa|sobrecoxa|peito|coração|fígado) (.+)$/))) return cap1(m[1])+' de frango '+m[2];
   if ((m = x.match(/^Frango filé (.+)$/))) return 'Filé de frango '+m[1];
   if ((m = x.match(/^Porco (bisteca|costela|lombo|orelha|pernil|rabo) (.+)$/))) return cap1(m[1])+' de porco '+m[2];
   if ((m = x.match(/^Carne bovina (fígado|língua|costela|bucho|charque|seca|almôndegas) ?(.*)$/))) return cap1(m[1])+' de boi'+(m[2] ? ' '+m[2] : '');
-  if ((m = x.match(/^Carne bovina (.+)$/))) return cap1(m[1].replace(/^peito /, 'peito bovino ').replace(/^acém moído/, 'carne moída (acém)'));
+  if ((m = x.match(/^Carne bovina (.+)$/))) return cap1((/^(contra-filé|capa|paleta|picanha|fraldinha)/.test(m[1]) ? m[1] : m[1].replace(/ sem gordura/, '')).replace(/^contra-filé/, 'contrafilé').replace(/^capa de contra-filé/, 'capa de contrafilé'));
+  if (0) return cap1(m[1].replace(/^peito /, 'peito bovino ').replace(/^acém moído/, 'carne moída (acém)'));
   if ((m = x.match(/^Biscoito (doce|salgado) (.+)$/))) return 'Biscoito '+m[2];
   if ((m = x.match(/^Bolo pronto (.+)$/))) return 'Bolo de '+m[1]+' (pronto)';
   if ((m = x.match(/^(.+?) polpa congelada$/))) return 'Polpa de '+m[1].toLowerCase()+' congelada';
