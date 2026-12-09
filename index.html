@@ -2702,10 +2702,10 @@ function openPlan(uid, grupo){
     return;
   }
   if (uid == null){
-    const blocos = grupo ? grupo.slice().sort((x,y) => (x.letra||'Z').localeCompare(y.letra||'Z')).map(t => ({docId:t.id, letra:t.letra||'', nome:t.nome||'', itens:treinoItens(t.itens)})) : [];
+    const blocos = grupo ? grupo.slice().sort((x,y) => (x.letra||'Z').localeCompare(y.letra||'Z')).map(t => ({docId:t.id, letra:t.letra||'', nome:t.nome||'', obs:t.obs||'', itens:treinoItens(t.itens)})) : [];
     S.plan = {lib:true, planoId: grupo ? grupo[0].plano : newId(), nome: grupo ? (grupo[0].planoNome || '') : '', pasta: grupo ? (grupo[0].pasta || '') : '', blocos, removed:[]};
   } else {
-    const blocos = comLetra((S.fichaTreinos || []).filter(isMusc)).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', itens:treinoItens(t.itens)}));
+    const blocos = comLetra((S.fichaTreinos || []).filter(isMusc)).sort(byNome).map(t => ({docId:t.id, letra:t.letra || '', nome:t.nome && t.nome !== 'Treino' ? t.nome : '', obs:t.obs || '', itens:treinoItens(t.itens)}));
     S.plan = {uid, blocos, removed:[]};
   }
   S.planBlock = null; S.planPick = false; S.coachFor = uid || null;
@@ -2729,7 +2729,7 @@ function addPlanoBiblioteca(g){
   const P = S.plan; if (!P) return;
   for (const t of g){
     const letra = (t.letra && !P.blocos.some(b => b.letra === t.letra)) ? t.letra : proxLetraPlano(P.blocos);
-    P.blocos.push({docId:null, letra, nome:t.nome || '', itens:treinoItens(t.itens)});
+    P.blocos.push({docId:null, letra, nome:t.nome || '', obs:t.obs || '', itens:treinoItens(t.itens)});
   }
   P.blocos.sort((a,b) => (a.letra||'Z').localeCompare(b.letra||'Z'));
   S.planPick = false; render();
@@ -2737,18 +2737,18 @@ function addPlanoBiblioteca(g){
 async function duplicarPlano(g){
   const pid = newId(), ts = Date.now();
   await w(async () => {
-    for (const [k,t] of g.entries()) await S.db.doc('biblioteca/'+newId()).set({nome:t.nome, letra:t.letra||null, pasta:t.pasta||'', ts:ts+k, itens:t.itens||[], plano:pid, planoNome:(g[0].planoNome||'Planilha')+' (cópia)'});
+    for (const [k,t] of g.entries()) await S.db.doc('biblioteca/'+newId()).set({nome:t.nome, letra:t.letra||null, ...(t.obs ? {obs:t.obs} : {}), pasta:t.pasta||'', ts:ts+k, itens:t.itens||[], plano:pid, planoNome:(g[0].planoNome||'Planilha')+' (cópia)'});
   }, 'Duplicado ✓');
 }
 function editBloco(i){
   const b = S.plan.blocos[i];
   S.planBlock = i; S.draftKind = 'coach';
-  S.draft = {kind:'coach', id:newId(), docId:b.docId, letra:b.letra, nome:b.nome, pasta:'', itens:b.itens};
+  S.draft = {kind:'coach', id:newId(), docId:b.docId, letra:b.letra, nome:b.nome, obs:b.obs || '', pasta:'', itens:b.itens};
   go('coach');
 }
 function syncBloco(){
   const P = S.plan, d = S.draft;
-  if (P && d && S.planBlock != null && P.blocos[S.planBlock]){ const b = P.blocos[S.planBlock]; b.itens = d.itens; b.nome = (d.nome || '').trim(); }
+  if (P && d && S.planBlock != null && P.blocos[S.planBlock]){ const b = P.blocos[S.planBlock]; b.itens = d.itens; b.nome = (d.nome || '').trim(); b.obs = d.obs || ''; }
 }
 function planView(){
   const P = S.plan; if (!P){ go('area'); return el('div'); }
@@ -2765,6 +2765,7 @@ function planView(){
       el('b',{text:'('+b.letra+')', style:'min-width:30px'}),
       el('input',{placeholder:'Nome do bloco (ex.: Pernas 1)', value:b.nome, style:'flex:1;min-width:0', oninput: e => { b.nome = e.target.value; }})),
     el('div',{class:'mut', style:'font-size:12px;margin-top:6px', text:b.itens.length+' exercícios'}),
+    el('textarea',{rows:2, placeholder:'Observações do treino (geral, opcional)', style:'width:100%;margin-top:8px', value:b.obs || '', oninput: e => { b.obs = e.target.value; }}),
     el('div',{class:'row', style:'gap:14px;margin-top:8px;align-items:center'},
       el('button',{class:'link', text:'Escolher exercícios', onclick:() => editBloco(i)}),
       i > 0 ? el('button',{class:'link', style:'margin-left:auto;font-size:18px', text:'↑', 'aria-label':'Subir bloco', onclick:() => trocaBloco(P, i, i-1)}) : null,
@@ -2793,7 +2794,7 @@ async function sendPlano(){
       const ts = Date.now();
       for (const [k, b] of comItens.entries()){
         b.docId = b.docId || newId();
-        await S.db.doc('biblioteca/'+b.docId).set({nome:(b.nome || '').trim() || 'Treino', letra:b.letra || null, pasta:(P.pasta || '').trim(), ts:ts+k, itens:treinoItens(b.itens), plano:P.planoId, planoNome:(P.nome || '').trim() || 'Planilha'});
+        await S.db.doc('biblioteca/'+b.docId).set({nome:(b.nome || '').trim() || 'Treino', letra:b.letra || null, pasta:(P.pasta || '').trim(), ts:ts+k, itens:treinoItens(b.itens), ...((b.obs||'').trim() ? {obs:b.obs.trim().slice(0,2000)} : {}), plano:P.planoId, planoNome:(P.nome || '').trim() || 'Planilha'});
       }
       for (const docId of [...P.removed, ...vazios]) await S.db.doc('biblioteca/'+docId).delete().catch(()=>{});
     }, 'Planilha salva na biblioteca ✓');
@@ -2804,7 +2805,7 @@ async function sendPlano(){
     const ts = Date.now();
     for (const [k, b] of comItens.entries()){
       b.docId = b.docId || newId();
-      const t = {letra:b.letra || null, nome:(b.nome || '').trim() || 'Treino', ts:ts+k, itens:treinoItens(b.itens)};
+      const t = {letra:b.letra || null, nome:(b.nome || '').trim() || 'Treino', ts:ts+k, itens:treinoItens(b.itens), ...((b.obs||'').trim() ? {obs:b.obs.trim().slice(0,2000)} : {})};
       await S.db.doc('treinos/'+uid+'/'+b.docId).set(t);
       await libDoAluno(uid, b.docId, t).catch(() => {});
     }
@@ -2815,7 +2816,7 @@ async function sendPlano(){
 function openCoach(id, cur){
   S.coachFor = id || null;
   S.draftKind = 'coach';
-  S.draft = {kind:'coach', id:newId(), docId:cur?.id || null, letra:cur?.letra || proximaLetra(), nome:cur?.nome || '', pasta:'', itens:treinoItens(cur?.itens)};
+  S.draft = {kind:'coach', id:newId(), docId:cur?.id || null, letra:cur?.letra || proximaLetra(), nome:cur?.nome || '', obs:cur?.obs || '', pasta:'', itens:treinoItens(cur?.itens)};
   go('coach');
 }
 // títulos "Preparação" e "Parte principal" entre os exercícios
@@ -2920,6 +2921,7 @@ function coachView(){
     el('button',{class:'link', text: emPlano ? '← Planilha' : '← Voltar', onclick:() => { if (emPlano){ syncBloco(); S.draft = null; S.planBlock = null; go('plan'); return; } S.draft = null; if (id) openFicha(id); else go('biblio'); }}),
     el('h2',{text: emPlano ? 'Bloco '+d.letra : (id ? 'Treino de '+nick(id) : (d.lib ? 'Editar treino' : 'Novo treino')), style:'margin:0'})));
   wrap.append(el('label',{text:'Nome do treino'}), el('input',{placeholder:'Ex.: peito e tríceps (a letra A, B, C já vem sozinha)', value: d.nome || '', style:'width:100%', oninput: e => { d.nome = e.target.value; }}));
+  wrap.append(el('label',{text:'Observações do treino (geral)'}), el('textarea',{rows:3, placeholder:'Ex.: descanso curto hoje, foco na técnica, aquecer bem o ombro…', value: d.obs || '', style:'width:100%', oninput: e => { d.obs = e.target.value; }}));
   wrap.append(el('label',{text:'Pasta (para organizar a biblioteca)'}), el('input',{placeholder:'Ex.: Hipertrofia, Hyrox, Iniciante', value: d.pasta || '', style:'width:100%', oninput: e => { d.pasta = e.target.value; }}));
   wrap.append(el('label',{text:'Divisão (já traz 8 exercícios sugeridos)'}));
   wrap.append(el('div',{class:'chips'}, ...Object.keys(SPLITS).map(k => el('button',{class:'chip'+(d.nome === k ? ' on' : ''), text:k, onclick:() => {
@@ -2934,7 +2936,7 @@ function coachView(){
     el('button',{class:'btn ghost', style:'flex:1', text:'＋ Parte principal', onclick:() => { S.novoBloco = 'main'; S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }})));
   if (emPlano) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:10px', text:'OK, voltar à planilha', onclick:() => { syncBloco(); S.draft = null; S.planBlock = null; go('plan'); }}));
   if (!emPlano) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:10px', text:'Salvar na biblioteca', disabled: !d.itens.length, onclick: async () => {
-    const data = {nome:(d.nome || '').trim() || 'Treino sem nome', pasta:(d.pasta || '').trim(), ts:Date.now(), itens:treinoItens(d.itens)};
+    const data = {nome:(d.nome || '').trim() || 'Treino sem nome', pasta:(d.pasta || '').trim(), ts:Date.now(), itens:treinoItens(d.itens), ...((d.obs||'').trim() ? {obs:d.obs.trim().slice(0,2000)} : {})};
     const ok = await w(() => S.db.doc('biblioteca/'+d.id).set(data), 'Salvo na biblioteca ✓');
     if (ok && !id){ S.draft = null; go('biblio'); }
   }}));
@@ -2945,7 +2947,7 @@ function coachView(){
 function libDoAluno(uid, docId, t){
   if (!isMusc(t)){ const {id:_id, ...tt} = t; return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({...tt, pasta:nick(uid), ts:Date.now()}); }
   // entra como uma planilha (um cartão por aluno, com os blocos A, B, C...), igual às planilhas da biblioteca
-  return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({nome:t.nome || 'Treino', letra:t.letra || null, plano:'al-'+uid, planoNome:'Treinos de '+nick(uid), pasta:nick(uid), ts:Date.now(), itens:treinoItens(t.itens)});
+  return S.db.doc('biblioteca/al-'+uid+'-'+docId).set({nome:t.nome || 'Treino', letra:t.letra || null, plano:'al-'+uid, planoNome:'Treinos de '+nick(uid), pasta:nick(uid), ts:Date.now(), itens:treinoItens(t.itens), ...(t.obs ? {obs:t.obs} : {})});
 }
 async function copiarParaBiblio(uid, trs){
   if (!trs.length) return;
@@ -2955,7 +2957,7 @@ async function sendTreino(uid, d){
   const itens = treinoItens(d.itens);
   if (!itens.length) return toast('Adicione pelo menos um exercício');
   const ok = await w(async () => {
-    const docId = d.docId || newId(), t = {letra:d.letra || null, nome:(d.nome || '').trim() || 'Treino', ts:Date.now(), itens};
+    const docId = d.docId || newId(), t = {letra:d.letra || null, nome:(d.nome || '').trim() || 'Treino', ts:Date.now(), itens, ...((d.obs||'').trim() ? {obs:d.obs.trim().slice(0,2000)} : {})};
     await S.db.doc('treinos/'+uid+'/'+docId).set(t);
     await libDoAluno(uid, docId, t).catch(() => {});
   }, 'Treino enviado ✓');
@@ -2974,7 +2976,7 @@ function sessAsTreino(s){
 function startLogFromAssigned(tr){
   const at = tr || S.assigned; if (!at) return;
   S.draftKind = 'log';
-  S.draft = {id:newId(), date:today(), inicio:Date.now(), treinoId: at.id || null, nome:rotulo(at), itens: treinoItens(at.itens).map(i => {
+  S.draft = {id:newId(), date:today(), inicio:Date.now(), treinoId: at.id || null, nome:rotulo(at), ...(at.obs ? {tobs:at.obs} : {}), itens: treinoItens(at.itens).map(i => {
     const last = bestOf(i.ex);
     const alvo = i.rmin ? (i.rmin === i.rmax || !i.rmax ? String(i.rmin) : i.rmin+'–'+i.rmax) : '';
     let work = last ? last.sets.map(x => ({r:x.r ?? '', kg:x.kg ?? ''})) : [{r:'',kg:''}];
@@ -3325,6 +3327,7 @@ function treinosAluno(wrap, lista, sessoes){
           ehProx ? el('span',{class:'chip on', style:'font-size:11px;padding:3px 8px', text:'Próximo'}) : null),
         el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:n+(n===1?' exercício':' exercícios')+(ult ? ' · último: '+fmtDate(ult.date) : '')}),
         el('div',{style:'font-size:13px;margin-top:8px;line-height:1.5'}, ...princ.map((i, k) => el('div',{text:(k+1)+'. '+exNome(i.ex)}))),
+        t.obs ? el('div',{style:'font-size:13px;margin-top:10px;line-height:1.5;white-space:pre-wrap;padding:8px 10px;border-radius:10px;background:var(--card2)'}, el('b',{text:'💬 '}), t.obs) : null,
         el('button',{class:'btn'+(ehProx ? '' : ' ghost'), style:'width:100%;margin-top:12px', text:'▶ Fazer '+rotulo(t), onclick:() => beginLog(t)})));
     } else {
       wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px'},
@@ -3412,7 +3415,7 @@ function biblioView(){
     card.append(top, el('div',{class:'mut', style:'font-size:13px;margin-top:6px', text: itens.map(i => (i.nome || exNome(i.ex))+uniTag(i)).join(' · ')}));
     if (loadMode){
       card.style.cursor = 'pointer';
-      card.onclick = () => { const d = S.draft; d.itens = mergeItens(d.itens, itens); if (!d.nome) d.nome = t.nome; S.libMode = null; go('coach'); };
+      card.onclick = () => { const d = S.draft; d.itens = mergeItens(d.itens, itens); if (!d.nome) d.nome = t.nome; if (!d.obs && t.obs) d.obs = t.obs; S.libMode = null; go('coach'); };
     } else {
       card.append(el('div',{class:'row', style:'gap:14px;margin-top:10px'},
         el('button',{class:'link', text:'Editar', onclick:() => { S.coachFor = null; S.draftKind = 'coach'; S.draft = {kind:'coach', id:t.id, nome:t.nome, pasta:t.pasta || '', itens:treinoItens(itens), lib:true}; go('coach'); }}),
@@ -3708,7 +3711,7 @@ function restorePlanState(){
     const b = S.planBlock != null ? S.plan.blocos[S.planBlock] : null;
     if (b){
       S.draftKind = 'coach';
-      S.draft = {kind:'coach', id:newId(), docId:b.docId, letra:b.letra, nome:b.nome, pasta:'', itens:b.itens};
+      S.draft = {kind:'coach', id:newId(), docId:b.docId, letra:b.letra, nome:b.nome, obs:b.obs || '', pasta:'', itens:b.itens};
       S.tab = 'coach';
     } else S.tab = 'plan';
   } catch(e){}
@@ -3831,6 +3834,8 @@ function sessionView(){
   wrap.append(el('div',{class:'row', style:'gap:10px;align-items:end'},
     el('div',{style:'flex:1'}, el('label',{text:'Data do treino'}), el('input',{type:'date', value:d.date, onchange: e => { d.date = e.target.value || today(); saveDraft(); }})),
     el('div',{class:'mut', style:'padding-bottom:12px;font-size:13px', text: feitas+' de '+tot+' séries feitas'})));
+  { const tr = (S.assignedList || []).find(t => t.id === d.treinoId); const ob = (tr && tr.obs) || d.tobs;
+    if (ob) wrap.append(el('div',{class:'card pad', style:'margin-top:10px;border-left:3px solid var(--acc)'}, el('div',{class:'nm', style:'font-size:13px', text:'💬 Observações do treino'}), el('div',{style:'white-space:pre-wrap;line-height:1.5;margin-top:4px;font-size:14px', text:ob}))); }
   if (S.isOwner) wrap.append(el('div',{class:'mut', style:'font-size:12px;margin-top:8px;line-height:1.45', text:'Toque no número da série para mudar o tipo: A aquecimento, P aproximação, D drop-set, F até a falha. Marque ✓ ao terminar cada série.'}));
   if (!d.itens.length) wrap.append(el('div',{class:'mut', style:'padding:14px 0', text:'Adicione os exercícios do treino.'}));
   comBlocos(wrap, d.itens, (it, idx) => exBlock(d, it, idx));
