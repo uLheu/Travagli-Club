@@ -1514,6 +1514,10 @@ function openDieta(uid){
   carregaAlimentos().then(() => schedule()).catch(e => toast(e.message));
   S.db.doc('fichas/'+uid+'/dieta/atual').get().then(d => {
     S.dEd.plano = d.exists ? d.data() : {refeicoes:[0,2,3,6].map(i => ({nome:REF_NOMES[i][0], hora:REF_NOMES[i][1], itens:[]})), obs:'', meta:null};
+    S.dEd.orig = JSON.stringify(S.dEd.plano);
+    // se o app fechou/atualizou no meio da montagem, recupera o que não foi salvo
+    try { const r = JSON.parse(localStorage.getItem('tc-dieta-rasc-'+uid) || 'null');
+      if (r && r.plano && r.ts > ((S.dEd.plano && S.dEd.plano.upd) || 0)){ S.dEd.plano = r.plano; toast('Recuperei o plano que você estava montando'); } } catch(e){}
     schedule();
   }).catch(e => toast('Erro: '+e.message));
 }
@@ -1662,9 +1666,11 @@ function barraMac(nome, feito, meta, cor){
     meta ? el('div',{class:'bar'}, el('i',{style:'width:'+pct+'%;background:'+cor})) : null);
 }
 
+function guardaRascDieta(){ const E = S.dEd; if (E && E.plano && JSON.stringify(E.plano) !== E.orig) try { localStorage.setItem('tc-dieta-rasc-'+E.uid, JSON.stringify({plano:E.plano, ts:Date.now()})); } catch(e){} }
 function dietaEdView(){
   const E = S.dEd, wrap = el('div');
   if (!E) return wrap;
+  if (E.plano){ setTimeout(guardaRascDieta, 0); wrap.addEventListener('input', guardaRascDieta); wrap.addEventListener('change', guardaRascDieta); }
   wrap.append(el('button',{class:'link', text:'‹ '+nick(E.uid), onclick:() => openFicha(E.uid)}));
   wrap.append(el('h2',{text:'Plano alimentar de '+nick(E.uid), style:'margin:10px 0 4px'}));
   const D = E.plano;
@@ -1722,7 +1728,7 @@ function dietaEdView(){
   wrap.append(el('button',{class:'btn', style:'width:100%;margin:14px 0 90px', text:'Salvar e enviar para o aluno', onclick: async () => {
     const limpo = {refeicoes:refs.map(r => ({nome:(r.nome||'Refeição').trim().slice(0,40), hora:r.hora || '', itens:(r.itens||[]).filter(i => i.q > 0)})), obs:(D.obs||'').trim().slice(0,2000), meta:D.meta || null, upd:Date.now()};
     const ok = await w(() => S.db.doc('fichas/'+E.uid+'/dieta/atual').set(limpo), 'Plano alimentar enviado para '+nick(E.uid));
-    if (ok) openFicha(E.uid);
+    if (ok){ try { localStorage.removeItem('tc-dieta-rasc-'+E.uid); } catch(e){} openFicha(E.uid); }
   }}));
   return wrap;
 }
@@ -4365,8 +4371,11 @@ boot().catch(e => { console.error(e); $('#main').replaceChildren(el('div',{class
   const recarregar = () => { savePlanState(); location.replace(location.pathname + '?v=' + Date.now()); };
   // o que está em andamento é salvo no aparelho antes de recarregar, então atualiza direto
   const pedirAtualizar = () => recarregar();
+  // não atualiza quando há uma janela aberta (ex.: gasto energético), quando o toque é num campo ou dentro de algo que rola
+  const rolando = t => { for (let n = t; n && n !== document.body; n = n.parentElement) if (n.scrollTop > 0) return true; return false; };
   document.addEventListener('touchstart', e => { const topo = (document.scrollingElement || document.documentElement).scrollTop <= 2 && window.scrollY <= 2;
-    y0 = (topo && e.touches.length === 1) ? e.touches[0].clientY : null; dist = 0; }, {passive:true});
+    const t = e.target, bloq = document.querySelector('.sheet-bg') || document.getElementById('lgBox') || (t.closest && t.closest('input,textarea,select,.sheet,.dock')) || rolando(t) || typing();
+    y0 = (topo && !bloq && e.touches.length === 1) ? e.touches[0].clientY : null; dist = 0; }, {passive:true});
   document.addEventListener('touchmove', e => {
     if (y0 == null) return;
     dist = Math.max(0, e.touches[0].clientY - y0);
