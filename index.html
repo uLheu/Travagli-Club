@@ -1546,12 +1546,12 @@ function campoQtd(it, small){
   const ms = medidasDe(it); if (it.un && !ms.some(m => m.n === it.un)) ms.push({n:it.un, g:it.ug});
   const num = el('input',{value: it.un ? String(it.n).replace('.', ',') : it.q, inputmode:'decimal', style:'width:'+(small ? 50 : 58)+'px;text-align:right'+(small ? ';font-size:13px' : ''), onchange: e => {
     const v = parseFloat(String(e.target.value).replace(',','.')) || 0;
-    if (it.un){ it.n = v; it.q = Math.round(v * it.ug * 10)/10; } else it.q = v; render(); }});
+    if (it.un){ it.n = v; it.q = Math.round(v * it.ug * 10)/10; } else it.q = v; if (it.trocas) ajustaTrocas(it); else it.auto = false; render(); }});
   const sel = el('select',{style:'max-width:'+(small ? 120 : 150)+'px'+(small ? ';font-size:13px' : ''), onchange: e => {
     const v = e.target.value;
     if (v === '+') return novaMedida(it);
-    if (v === 'g'){ it.un = null; it.ug = null; it.n = null; render(); return; }
-    const m = ms[+v]; it.un = m.n; it.ug = m.g; it.n = Math.max(.5, Math.round(it.q / m.g * 2) / 2) || 1; it.q = Math.round(it.n * m.g * 10)/10; render(); }},
+    if (v === 'g'){ it.un = null; it.ug = null; it.n = null; if (!it.trocas) it.auto = false; render(); return; }
+    const m = ms[+v]; it.un = m.n; it.ug = m.g; it.n = Math.max(.5, Math.round(it.q / m.g * 2) / 2) || 1; it.q = Math.round(it.n * m.g * 10)/10; if (it.trocas) ajustaTrocas(it); render(); }},
     el('option',{value:'g', text:'g', selected:!it.un}), ...ms.map((m, i) => el('option',{value:String(i), text:m.n+' ('+String(m.g).replace('.', ',')+' g)', selected: it.un === m.n})), el('option',{value:'+', text:'Outra medida…'}));
   return [num, sel];
 }
@@ -1563,7 +1563,7 @@ function novaMedida(it){
     el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Usar essa medida', onclick:() => {
       const n = nome.value.trim().slice(0, 40), gg = parseFloat(String(g.value).replace(',', '.'));
       if (!n || !(gg > 0)) return toast('Preencha o nome e os gramas');
-      it.un = n; it.ug = gg; it.n = 1; it.q = gg; closeSheet(); render(); }})), () => render());
+      it.un = n; it.ug = gg; it.n = 1; it.q = gg; if (it.trocas) ajustaTrocas(it); else it.auto = false; closeSheet(); render(); }})), () => render());
 }
 
 const REF_NOMES = [['Café da manhã','07:00'],['Lanche da manhã','10:00'],['Almoço','12:30'],['Lanche da tarde','16:00'],['Pré-treino','17:30'],['Pós-treino','19:30'],['Jantar','20:30'],['Ceia','22:30']];
@@ -1580,6 +1580,68 @@ function openDieta(uid){
       if (r && r.plano && r.ts > ((S.dEd.plano && S.dEd.plano.upd) || 0)){ S.dEd.plano = r.plano; toast('Recuperei o plano que você estava montando'); } } catch(e){}
     schedule();
   }).catch(e => toast('Erro: '+e.message));
+}
+
+
+// ---------- trocas automáticas: ao adicionar um alimento, já vêm opções parecidas, conforme a refeição ----------
+// base: a troca equivale no macro principal do grupo (c = carboidrato, p = proteína, g = gordura, k = calorias)
+const GRUPOS_TROCA = [
+  {ref:'cafe', base:'c', itens:['Pão trigo francês','Pão de forma tradicional','Pão de forma integral','Tapioca goma hidratada','Cuscuz de milho cozido','Torrada integral','Bisnaguinha','Wrap / tortilha de trigo (tipo Rap10)','Pão sírio (árabe)','Biscoito de arroz']},
+  {ref:'cafe', base:'c', itens:['Aveia flocos crua','Granola sem açúcar','Farelo de aveia']},
+  {ref:'almoco', base:'c', itens:['Arroz tipo 1 cozido','Batata baroa cozida','Batata doce cozida','Batata inglesa cozida','Macarrão cozido','Arroz integral cozido','Mandioca cozida','Batata-doce assada','Macarrão integral cozido','Quinoa cozida','Cuscuz de milho cozido']},
+  {ref:'almoco', base:'p', itens:['Feijão carioca cozido','Feijão preto cozido','Lentilha cozida','Grão-de-bico cozido']},
+  {ref:'almoco', base:'p', itens:['Frango peito sem pele grelhado','Carne bovina patinho sem gordura grelhado','Tilápia filé grelhado','Patinho moído cozido','Frango peito sem pele cozido','Carne bovina miolo de alcatra sem gordura grelhado','Salmão sem pele fresco grelhado','Porco lombo assado','Frango coxa sem pele cozida','Atum em conserva (água)','Ovo de galinha inteiro cozido']},
+  {ref:'cafe', base:'p', itens:['Ovo de galinha inteiro cozido','Ovo de galinha inteiro frito','Queijo minas frescal','Peito de peru (fatiado)','Queijo cottage','Requeijão cremoso light']},
+  {ref:'any', base:'k', itens:['Leite de vaca desnatado UHT','Iogurte natural desnatado','Iogurte proteico (tipo Yopro)','Leite semidesnatado','Iogurte grego (tradicional)']},
+  {ref:'any', base:'k', itens:['Banana prata crua','Maçã Fuji com casca crua','Mamão Papaia cru','Morango cru','Laranja pêra crua','Pêra Williams crua','Uva Itália crua','Melão cru','Abacaxi cru','Manga Palmer crua','Kiwi cru','Melancia crua','Tangerina Poncã crua']},
+  {ref:'any', base:'g', itens:['Pasta de amendoim integral','Castanha-do-Brasil crua','Castanha-de-caju torrada salgada','Amendoim torrado salgado','Amêndoa torrada salgada','Noz crua']},
+  {ref:'any', base:'p', itens:['Whey protein concentrado (pó)','Whey protein isolado (pó)','Iogurte proteico (tipo Yopro)','Albumina (pó)']},
+  {ref:'cafe', base:'c', itens:['Mel de abelha','Geleia de frutas']},
+  {ref:'cafe', base:'g', itens:['Requeijão cremoso','Manteiga com sal','Requeijão cremoso light']},
+];
+// almoço e jantar contam como "refeição"; café, lanches, pré/pós-treino e ceia como "café"
+function tipoRefeicao(r){
+  const n = semAcento(r && r.nome || '');
+  if (/almoc|jant/.test(n)) return 'almoco';
+  if (/cafe|lanche|ceia|pre|pos/.test(n)) return 'cafe';
+  const h = parseInt(String(r && r.hora || '').slice(0,2), 10);
+  return (h >= 11 && h < 15) || (h >= 18 && h < 22) ? 'almoco' : 'cafe';
+}
+function porOrig(nome){ if (!ALI) return null; if (!ALI.porOrig){ ALI.porOrig = new Map(); for (const a of ALI.values()) ALI.porOrig.set(a.orig, a); } return ALI.porOrig.get(nome) || null; }
+function acertaTroca(tr, q){
+  if (tr.un && tr.ug){ tr.n = Math.max(.5, Math.round(q / tr.ug * 2) / 2); tr.q = Math.round(tr.n * tr.ug * 10)/10; }
+  else tr.q = Math.max(5, Math.round(q/5)*5);
+}
+// quando a quantidade do alimento principal muda, as trocas automáticas acompanham (as que você mexeu à mão ficam como estão)
+function ajustaTrocas(it){
+  const mac = macItem(it);
+  for (const t of (it.trocas || [])){
+    if (!t.auto || !t.base) continue;
+    const alvo = t.base === 'c' ? mac.c : t.base === 'p' ? mac.p : t.base === 'g' ? mac.g : mac.kcal;
+    const por100 = t.base === 'c' ? t.c : t.base === 'p' ? t.p : t.base === 'g' ? t.g : t.kcal;
+    if (por100 > 0 && alvo > 0) acertaTroca(t, alvo / por100 * 100);
+  }
+}
+function trocasAuto(f, it, r, quantas){
+  const orig = f.orig; if (!orig) return [];
+  const tipo = tipoRefeicao(r);
+  const gs = GRUPOS_TROCA.filter(g => g.itens.includes(orig));
+  const g = gs.find(x => x.ref === tipo) || gs.find(x => x.ref === 'any') || gs[0];
+  if (!g) return [];
+  const mac = macItem(it), alvo = g.base === 'c' ? mac.c : g.base === 'p' ? mac.p : g.base === 'g' ? mac.g : mac.kcal;
+  const out = [];
+  for (const nome of g.itens){
+    if (out.length >= (quantas || 3)) break;
+    if (nome === orig) continue;
+    const a = porOrig(nome); if (!a) continue;
+    const por100 = g.base === 'c' ? a.c : g.base === 'p' ? a.p : g.base === 'g' ? a.g : a.kcal;
+    if (!(por100 > 0) || !(alvo > 0)) continue;
+    const q = alvo / por100 * 100;
+    const tr = {f:a.id, nome:a.nome, kcal:a.kcal, p:a.p, c:a.c, g:a.g, q:0, med:'', auto:true, base:g.base};
+    const m = medidasDe(a)[0]; if (m){ tr.un = m.n; tr.ug = m.g; }
+    acertaTroca(tr, q); out.push(tr);
+  }
+  return out;
 }
 
 // escolher alimento (busca na TACO + alimentos próprios)
@@ -1771,7 +1833,7 @@ function dietaEdView(){
     });
     const mr = macRef(r);
     card.append(el('div',{class:'row', style:'gap:12px;margin-top:10px;align-items:center;flex-wrap:wrap'},
-      el('button',{class:'btn sm', text:'＋ Alimento', onclick:() => pickAlimento('Alimento – '+r.nome, f => { r.itens.push(novoItem(f, 100)); render(); })}),
+      el('button',{class:'btn sm', text:'＋ Alimento', onclick:() => pickAlimento('Alimento – '+r.nome, f => { const it = novoItem(f, 100); it.trocas = trocasAuto(f, it, r); r.itens.push(it); render(); })}),
       ri > 0 ? el('button',{class:'link', style:'font-size:18px', text:'↑', onclick:() => { [refs[ri-1], refs[ri]] = [refs[ri], refs[ri-1]]; render(); }}) : null,
       ri < refs.length-1 ? el('button',{class:'link', style:'font-size:18px', text:'↓', onclick:() => { [refs[ri+1], refs[ri]] = [refs[ri], refs[ri+1]]; render(); }}) : null,
       el('button',{class:'link', style:'margin-left:auto;color:var(--mut);font-size:13px', text:'remover refeição', onclick:() => confirmSheet('Remover "'+r.nome+'"?', 'Os alimentos dela saem do plano.', () => { refs.splice(ri, 1); render(); }, 'Remover')})),
