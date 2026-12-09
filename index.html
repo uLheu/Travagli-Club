@@ -164,6 +164,7 @@
   .x{background:var(--card2);border:0;border-radius:50%;width:34px;height:34px;font-size:18px}
   .drop{border:2px dashed var(--line);border-radius:16px;aspect-ratio:4/5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--mut);position:relative;overflow:hidden;background:var(--card2)}
   .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;flex:none;accent-color:var(--acc)}
   .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
   .drop svg{width:44px;height:44px}
   .cm{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
@@ -551,7 +552,7 @@ async function boot(){
     db.collection('fichas').onSnapshot(snap => { S.fichas = new Map(snap.docs.map(d => [d.id, d.data()])); schedule(); }, onErr);
   } else {
     db.doc('fichas/'+S.me).onSnapshot(d => { S.myFicha = d.exists ? d.data() : {}; schedule(); }, onErr);
-    db.collection('fichas/'+S.me+'/avs').onSnapshot(snap => { S.myAvs = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, onErr);
+    db.collection('fichas/'+S.me+'/avs').onSnapshot(snap => { S.myAvs = snap.docs.map(d => normAv({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, onErr);
     db.doc('fichas/'+S.me+'/dieta/atual').onSnapshot(d => { S.myDieta = d.exists ? d.data() : null; schedule(); }, onErr);
   }
   db.collection('alimentos').onSnapshot(snap => { S.alimProprios = new Map(snap.docs.map(d => ['c'+d.id, {id:'c'+d.id, proprio:true, ...d.data()}])); }, () => {});
@@ -796,14 +797,14 @@ async function cleanupPhotos(){
   } catch(e){ console.warn('limpeza de fotos', e); }
 }
 function loadPhoto(id, holder){
-  if (S.photos.has(id)){ const v = S.photos.get(id); if (v) holder.replaceChildren(el('img',{class:holder.dataset.cls||'photo', src:v, alt:'Foto do treino'})); return; }
+  if (S.photos.has(id)){ const v = S.photos.get(id); if (v) holder.replaceChildren(el('img',{class:holder.dataset.cls||'photo', src:v, alt:'Foto do treino', decoding:'async'})); return; }
   const io = new IntersectionObserver(async ents => {
     if (!ents.some(e => e.isIntersecting)) return;
     io.disconnect();
     try {
       const v = await fotoDoCheckin(id);
       S.photos.set(id, v);
-      if (v) holder.replaceChildren(el('img',{class:holder.dataset.cls||'photo', src:v, alt:'Foto do treino'}));
+      if (v) holder.replaceChildren(el('img',{class:holder.dataset.cls||'photo', src:v, alt:'Foto do treino', decoding:'async'}));
       else holder.replaceChildren();
     } catch(e){ console.warn(e); }
   }, {rootMargin:'400px'});
@@ -1728,7 +1729,7 @@ function gastoSheet(uid, plano, onMeta){
   const x = {peso:+av.peso || 70, alt:+av.altura || 170, idade:+av.idade || 30, sexo:av.sexo === 'M' ? 'M' : 'F', mm:+av.kgM || null, pg:+av.pg || null};
   const st = {perfil:perfilAuto(x), nivel:'mod', obj:0, pq:null, gk:0.8};
   const body = el('div');
-  const num = (v, cb) => el('input',{value:v == null ? '' : v, inputmode:'decimal', style:'width:100%', onchange: e => { cb(parseFloat(String(e.target.value).replace(',','.')) || null); desenha(); }});
+  const num = (v, cb) => el('input',{value:v == null ? '' : String(v).replace('.', ','), inputmode:'decimal', style:'width:100%', onchange: e => { cb(parseFloat(String(e.target.value).replace(',','.')) || null); desenha(); }});
   const desenha = () => {
     const pf = PERFIS[st.perfil], nv = NIVEIS.find(n => n.k === st.nivel);
     if (x.mm == null && x.pg) x.mm = Math.round(x.peso * (1 - x.pg/100) * 10) / 10;
@@ -1895,10 +1896,11 @@ function dietaEdView(){
   if (!D){ wrap.append(el('div',{class:'mut', text:'Carregando…'})); return wrap; }
   const tot = macDia(D), m = D.meta;
   wrap.append(el('div',{class:'card pad', style:'margin:10px 0'},
-    el('div',{class:'row', style:'align-items:center'}, el('div',{class:'nm', style:'flex:1', text:'Total do dia'}),
-      el('button',{class:'btn sm ghost', text:'📄', title:'PDF', style:'margin-right:6px', onclick:() => gerarPdfDieta(D, nick(E.uid))}),
-      el('button',{class:'btn sm ghost', text:'📚 Modelos', style:'margin-right:6px', onclick:() => modelosSheet(E)}),
-      el('button',{class:'btn sm ghost', text:'⚡ Gasto', onclick:() => gastoSheet(E.uid, D, meta => { D.meta = meta; render(); })})),
+    el('div',{class:'row', style:'gap:6px;margin-bottom:10px'},
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'⚡ Gasto', onclick:() => gastoSheet(E.uid, D, meta => { D.meta = meta; render(); })}),
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📚 Modelos', onclick:() => modelosSheet(E)}),
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📄 PDF', onclick:() => gerarPdfDieta(D, nick(E.uid))})),
+    el('div',{class:'nm', text:'Total do dia'}),
     m ? el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Meta: '+m.kcal+' kcal ('+(m.eq || 'manual')+(m.get ? ', GET '+m.get : '')+')'}) : el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Sem meta. Toque em ⚡ para calcular pelo gasto energético.'}),
     barraMac('Calorias', tot.kcal, m && m.kcal, 'var(--acc)'),
     barraMac('Proteína', tot.p, m && m.p, '#22c55e'),
@@ -2627,7 +2629,7 @@ function openFicha(id){
   S.fichaSessoes = null;
   S.fichaSessUnsub = S.db.collection('sessoes/'+id).onSnapshot(snap => { S.fichaSessoes = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0)); schedule(); }, e => console.warn(e));
   S.fichaTreinoUnsub = S.db.collection('treinos/'+id).onSnapshot(snap => { S.fichaTreinos = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0)); schedule(); }, e => console.warn(e));
-  S.fichaUnsub = S.db.collection('fichas/'+id+'/avs').onSnapshot(snap => { S.fichaAvs = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, e => console.warn(e));
+  S.fichaUnsub = S.db.collection('fichas/'+id+'/avs').onSnapshot(snap => { S.fichaAvs = snap.docs.map(d => normAv({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, e => console.warn(e));
   go('ficha');
 }
 function fichaView(){
@@ -2969,7 +2971,7 @@ async function openStory(k){
     el('img',{src:url, alt:'Imagem do story', style:'width:100%;max-width:300px;border-radius:16px;border:1px solid var(--line);margin-bottom:14px'}),
     dl ? btn : null,
     el('div',{class:'mut', style:'margin-top:10px;line-height:1.45;font-size:13px', text: dl
-      ? 'No app do Claude: escolha o Instagram na lista que abrir (ou "Salvar imagem" e poste pelo Instagram). No navegador: a imagem vai para os seus downloads.'
+      ? 'No celular: escolha o Instagram na lista que abrir (ou "Salvar imagem" e poste pelo Instagram). No computador: a imagem vai para os seus downloads.'
       : 'Segure a imagem e toque em "Salvar" para postar no Instagram.'}));
 }
 
@@ -3858,7 +3860,7 @@ function treinosAluno(wrap, lista, sessoes){
         el('div',{class:'row', style:'align-items:center'}, el('div',{class:'nm', style:'flex:1', text:'📋 '+rotulo(t)}),
           ehProx ? el('span',{class:'chip on', style:'font-size:11px;padding:3px 8px', text:'Próximo'}) : null),
         el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:n+(n===1?' exercício':' exercícios')+(ult ? ' · último: '+fmtDate(ult.date) : '')}),
-        el('div',{style:'font-size:13px;margin-top:8px;line-height:1.5'}, ...princ.map((i, k) => el('div',{text:(k+1)+'. '+exNome(i.ex)}))),
+        el('div',{style:'font-size:13px;margin-top:8px;line-height:1.5'}, ...princ.map((i, k) => el('div',{text:(k+1)+'. '+(exNome(i.ex) !== i.ex ? exNome(i.ex) : (i.nome || i.ex))}))),
         t.obs ? el('div',{style:'font-size:13px;margin-top:10px;line-height:1.5;white-space:pre-wrap;padding:8px 10px;border-radius:10px;background:var(--card2)'}, el('b',{text:'💬 '}), t.obs) : null,
         el('button',{class:'btn'+(ehProx ? '' : ' ghost'), style:'width:100%;margin-top:12px', text:'▶ Fazer '+rotulo(t), onclick:() => beginLog(t)})));
     } else {
@@ -3950,8 +3952,8 @@ function biblioView(){
       card.onclick = () => { const d = S.draft; d.itens = mergeItens(d.itens, itens); if (!d.nome) d.nome = t.nome; if (!d.obs && t.obs) d.obs = t.obs; S.libMode = null; go('coach'); };
     } else {
       card.append(el('div',{class:'row', style:'gap:14px;margin-top:10px'},
-        el('button',{class:'link', text:'Editar', onclick:() => { S.coachFor = null; S.draftKind = 'coach'; S.draft = {kind:'coach', id:t.id, nome:t.nome, pasta:t.pasta || '', itens:treinoItens(itens), lib:true}; go('coach'); }}),
-        el('button',{class:'link', text:'Duplicar', onclick:() => w(() => S.db.doc('biblioteca/'+newId()).set({nome:t.nome+' (cópia)', pasta:t.pasta || '', ts:Date.now(), itens}), 'Duplicado ✓')}),
+        el('button',{class:'link', text:'Editar', onclick:() => { S.coachFor = null; S.draftKind = 'coach'; S.draft = {kind:'coach', id:t.id, nome:t.nome, obs:t.obs || '', pasta:t.pasta || '', itens:treinoItens(itens), lib:true}; go('coach'); }}),
+        el('button',{class:'link', text:'Duplicar', onclick:() => w(() => S.db.doc('biblioteca/'+newId()).set({nome:t.nome+' (cópia)', pasta:t.pasta || '', ts:Date.now(), itens, ...(t.obs ? {obs:t.obs} : {})}), 'Duplicado ✓')}),
         el('button',{class:'link', style:'color:var(--mut);margin-left:auto', text:'apagar', onclick:() => confirmSheet('Apagar "'+t.nome+'"?', 'Os alunos que já receberam este treino não são afetados.', () => w(() => S.db.doc('biblioteca/'+t.id).delete(), 'Apagado'))})));
     }
     wrap.append(card);
@@ -4150,11 +4152,17 @@ const EX_SEED = [
 ['wood-chop','Wood chop no cabo','Abdômen'],
 ['hollow-hold','Hollow hold','Abdômen']
 ];
-const exAll = () => [...EX_SEED, ...(S.exCustom || []).map(c => [c.id, c.nome, c.grupo || 'Outro'])];
+// lista de exercícios montada uma vez (refaz só quando os exercícios próprios mudam)
+let _exCache = null, _exFonte = null, _exMapa = null;
+// completa massa gorda/magra quando a avaliação só tem peso e % de gordura
+function normAv(a){ const p = +a.peso, g = +a.pg;
+  if (p > 0 && g > 0){ if (a.kgG == null || a.kgG === '') a.kgG = Math.round(p * g) / 100; if (a.kgM == null || a.kgM === '') a.kgM = Math.round((p - p*g/100) * 100) / 100; }
+  return a; }
+const exAll = () => { if (_exFonte !== S.exCustom || !_exCache){ _exFonte = S.exCustom; _exCache = [...EX_SEED, ...(S.exCustom || []).map(c => [c.id, c.nome, c.grupo || 'Outro'])]; _exMapa = new Map(_exCache.map(e => [e[0], e])); } return _exCache; };
 // saíram da lista de escolha, mas continuam com nome nos treinos antigos
 const EX_OCULTOS = new Set(['hip-thrust','hip-thrust-unilateral']);
 const exEscolha = () => exAll().filter(e => !EX_OCULTOS.has(e[0]));
-const exNome = id => { const e = exAll().find(x => x[0] === id); return e ? e[1] : id; };
+const exNome = id => { exAll(); const e = _exMapa.get(id); return e ? e[1] : id; };
 function lastOf(exId){
   for (const s of (S.sessoes || [])){
     const it = (s.itens || []).find(i => i.ex === exId);
@@ -4255,7 +4263,7 @@ function loadDraft(){ if (S.prev) return null; try { const v = localStorage.getI
 
 const SET_TYPES = ['', 'A', 'P', 'D', 'F'];
 const e1rm = (kg, r) => (kg > 0 && r > 0) ? kg * (1 + Math.min(r, 12)/30) : 0;
-const exGrupo = id => { const e = exAll().find(x => x[0] === id); return e ? e[2] : 'Outro'; };
+const exGrupo = id => { exAll(); const e = _exMapa.get(id); return e ? e[2] : 'Outro'; };
 const ehPrep = it => it.bloco === 'prep' || semPrep(it.ex);
 function toggleDone(it, s){
   if (!s.done){
