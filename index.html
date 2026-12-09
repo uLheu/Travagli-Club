@@ -2343,13 +2343,19 @@ async function storyBlob(k){
   const src = await getPhoto(k.id); let temFoto = false;
   if (src){ try {
     const im = await loadImg(src);
-    // fundo: a própria foto ampliada e desfocada (funciona também no iPhone: reduz bem pequeno e amplia)
-    const sc0 = Math.max(W/im.width, H/im.height), mini = document.createElement('canvas'); mini.width = 36; mini.height = 64;
-    const mc = mini.getContext('2d'); mc.imageSmoothingQuality = 'high'; mc.drawImage(im, (36 - im.width*sc0*36/W)/2, (64 - im.height*sc0*64/H)/2, im.width*sc0*36/W, im.height*sc0*64/H);
-    ctx.drawImage(mini, 0, 0, W, H); ctx.fillStyle = 'rgba(3,6,11,.45)'; ctx.fillRect(0,0,W,H);
-    // a foto inteira, sem cortar: ocupa a largura toda (ou a altura toda, se for bem comprida)
-    const sc = Math.min(W/im.width, H/im.height); const iw = im.width*sc, ih = im.height*sc;
-    ctx.drawImage(im, (W-iw)/2, ih >= H - 4 ? 0 : Math.max(0, (H-ih)/2.4), iw, ih); temFoto = true; } catch(e){} }
+    if (im.height >= im.width * 1.1){
+      // foto em pé: ocupa a largura toda, inteira (se faltar altura, o resto fica no fundo escuro)
+      const sc = W/im.width, iw = W, ih = im.height*sc;
+      ctx.drawImage(im, 0, ih >= H ? (H-ih)/2.4 : 0, iw, ih);
+      if (ih < H){ const fg = ctx.createLinearGradient(0, ih-260, 0, ih); fg.addColorStop(0,'rgba(5,7,11,0)'); fg.addColorStop(1,B.bg1); ctx.fillStyle = fg; ctx.fillRect(0, ih-260, W, 262); }
+    } else {
+      // foto deitada ou quadrada: um quadro grande no alto, centralizado na pessoa, que se funde com o fundo
+      const BX = W, BY = 210, BH = 1250, sc = Math.max(BX/im.width, BH/im.height), iw = im.width*sc, ih = im.height*sc;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, BY, BX, BH); ctx.clip(); ctx.drawImage(im, (BX-iw)/2, BY + (BH-ih)/2, iw, ih); ctx.restore();
+      let fg = ctx.createLinearGradient(0, BY, 0, BY+160); fg.addColorStop(0, B.bg2); fg.addColorStop(1,'rgba(10,22,38,0)'); ctx.fillStyle = fg; ctx.fillRect(0, BY-1, W, 161);
+      fg = ctx.createLinearGradient(0, BY+BH-300, 0, BY+BH); fg.addColorStop(0,'rgba(5,7,11,0)'); fg.addColorStop(1, B.bg1); ctx.fillStyle = fg; ctx.fillRect(0, BY+BH-300, W, 301);
+    }
+    temFoto = true; } catch(e){} }
   if (!temFoto){ const rg = ctx.createRadialGradient(W*.8, H*.25, 20, W*.8, H*.25, 1100); rg.addColorStop(0, B.glow); rg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = rg; ctx.fillRect(0,0,W,H); }
   // sombras leves em cima e embaixo, para o texto aparecer sem cobrir a pessoa
   let sg = ctx.createLinearGradient(0,0,0,300); sg.addColorStop(0,'rgba(0,0,0,.6)'); sg.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle = sg; ctx.fillRect(0,0,W,300);
