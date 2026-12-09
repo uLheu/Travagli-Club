@@ -1310,7 +1310,7 @@ let ALI = null, aliP = null;
 function carregaAlimentos(){
   if (ALI) return Promise.resolve(ALI);
   if (!aliP) aliP = new Promise((res, rej) => {
-    const sc = document.createElement('script'); sc.src = 'alimentos.js?v=2';
+    const sc = document.createElement('script'); sc.src = 'alimentos.js?v=3';
     sc.onload = () => { ALI = new Map(); for (const a of (window.ALIMENTOS || [])) ALI.set('t'+a[0], {id:'t'+a[0], nome:nomeAmigavel(a[1], a[2], a[0]), orig:a[1], grupo:a[2], kcal:a[3], p:a[4], c:a[5], g:a[6]}); res(ALI); };
     sc.onerror = () => { aliP = null; rej(new Error('Não consegui carregar a tabela de alimentos')); };
     document.head.append(sc);
@@ -1331,7 +1331,7 @@ const NOMES = {
   'Queijo mozarela':'Queijo muçarela', 'Soja queijo (tofu)':'Tofu', 'Soja extrato solúvel natural fluido':'Leite de soja', 'Soja extrato solúvel pó':'Leite de soja em pó', 'Soja farinha':'Farinha de soja',
   'Café infusão 10%':'Café coado', 'Café pó torrado':'Café em pó', 'Chá erva-doce infusão 5%':'Chá de erva-doce', 'Chá mate infusão 5%':'Chá mate', 'Chá preto infusão 5%':'Chá preto',
   'Cana aguardente 1':'Cachaça', 'Cana caldo de':'Caldo de cana', 'Cerveja pilsen 2':'Cerveja pilsen', 'Coco água de':'Água de coco',
-  'Atum conserva em óleo':'Atum em conserva (óleo)', 'Sardinha conserva em óleo':'Sardinha em conserva (óleo)', 'Batata doce cozida':'Batata-doce cozida', 'Batata doce crua':'Batata-doce crua',
+  'Atum conserva em óleo':'Atum em conserva (óleo)', 'Tilápia filé grelhado':'Tilápia grelhada', 'Tilápia filé cru':'Tilápia crua', 'Sardinha conserva em óleo':'Sardinha em conserva (óleo)', 'Batata doce cozida':'Batata-doce cozida', 'Batata doce crua':'Batata-doce crua',
   'Amendoim grão cru':'Amendoim cru', 'Paçoca amendoim':'Paçoca', 'Pé-de-moleque amendoim':'Pé-de-moleque', 'Fermento biológico levedura tablete':'Fermento biológico (tablete)', 'Fermento em pó químico':'Fermento químico em pó',
   'Carne bovina seca cozida':'Carne seca cozida', 'Carne bovina seca crua':'Carne seca crua', 'Carne bovina acém moído cozido':'Carne moída (acém) cozida', 'Carne bovina acém moído cru':'Carne moída (acém) crua',
   'Refrigerante tipo água tônica':'Água tônica',
@@ -1385,7 +1385,7 @@ function nomeAmigavel(n, grupo, id){
 const POPULARES = new Set(['Pão trigo francês','Pão de forma tradicional','Pão de forma integral','Frango peito sem pele grelhado','Frango peito sem pele cozido','Arroz tipo 1 cozido','Arroz integral cozido','Feijão carioca cozido','Feijão preto cozido',
   'Ovo de galinha inteiro cozido','Ovo de galinha inteiro frito','Banana prata crua','Banana nanica crua','Batata doce cozida','Batata inglesa cozida','Mandioca cozida','Carne bovina patinho sem gordura grelhado','Patinho moído cozido',
   'Whey protein concentrado (pó)','Whey protein isolado (pó)','Leite de vaca desnatado UHT','Leite de vaca integral','Iogurte natural','Iogurte natural desnatado','Aveia flocos crua','Tapioca goma hidratada','Queijo minas frescal',
-  'Queijo mozarela','Mamão Papaia cru','Maçã Fuji com casca crua','Azeite de oliva extra virgem','Pasta de amendoim integral','Cuscuz de milho cozido','Tilápia filé grelhado','Salmão sem pele fresco grelhado','Atum conserva em óleo','Granola sem açúcar','Mel de abelha','Morango cru','Abacate cru']);
+  'Queijo mozarela','Mamão Papaia cru','Maçã Fuji com casca crua','Azeite de oliva extra virgem','Pasta de amendoim integral','Cuscuz de milho cozido','Tilápia filé grelhado','Salmão sem pele fresco grelhado','Atum conserva em óleo','Granola sem açúcar','Mel de abelha','Morango cru','Abacate cru','Requeijão cremoso','Requeijão cremoso light','Tilápia filé grelhado','Macarrão cozido','Iogurte grego (tradicional)','Queijo cottage','Peito de peru (fatiado)','Atum em conserva (água)','Chia','Batata-doce assada']);
 function todosAlimentos(){ return [...(S.alimProprios ? S.alimProprios.values() : []), ...(ALI ? ALI.values() : [])]; }
 // macros de um item (valores por 100 g × quantidade)
 function macItem(it){ const f = (+it.q || 0) / 100; return {kcal:(it.kcal||0)*f, p:(it.p||0)*f, c:(it.c||0)*f, g:(it.g||0)*f}; }
@@ -1397,6 +1397,39 @@ const macTxt = m => r0(m.kcal)+' kcal · P '+r0(m.p)+' g · C '+r0(m.c)+' g · G
 const novoItem = (f, q) => { const m = medidasDe(f)[0]; return m ? {f:f.id, nome:f.nome, kcal:f.kcal, p:f.p, c:f.c, g:f.g, q:m.g, un:m.n, ug:m.g, n:1, med:'', trocas:[]} : {f:f.id, nome:f.nome, kcal:f.kcal, p:f.p, c:f.c, g:f.g, q, med:'', trocas:[]}; };
 // ---------- medidas caseiras (gramas médias por medida; referência: tabelas de medidas caseiras usadas no Brasil, IBGE/POF) ----------
 const MEDIDAS = [
+  [/^requeijão|^cream cheese/i, [['colher de sopa',30],['ponta de faca',10]]],
+  [/^queijo cottage/i, [['colher de sopa',25]]],
+  [/^queijo coalho/i, [['espeto/pedaço',40]]],
+  [/^iogurte grego/i, [['pote',100]]],
+  [/^leite semidesnatado|^bebida vegetal/i, [['copo (200 ml)',200]]],
+  [/^peito de peru/i, [['fatia',15]]],
+  [/^tilápia/i, [['filé médio',120]]],
+  [/^atum em conserva/i, [['lata (drenada)',120],['colher de sopa',20]]],
+  [/^batata-doce assada/i, [['pedaço médio',80]]],
+  [/^macarrão (integral )?cozido/i, [['pegador',110],['colher de sopa',25]]],
+  [/^quinoa cozida/i, [['colher de sopa',20]]],
+  [/^pão sírio/i, [['unidade',60]]],
+  [/^pão de hambúrguer/i, [['unidade',50]]],
+  [/bisnaguinha/i, [['unidade',20]]],
+  [/^wrap/i, [['unidade',40]]],
+  [/^torrada integral/i, [['unidade',8]]],
+  [/^biscoito de arroz/i, [['unidade',9]]],
+  [/^barra de proteína/i, [['unidade',45]]],
+  [/^barra de cereal/i, [['unidade',25]]],
+  [/^albumina/i, [['colher de sopa',10]]],
+  [/^farelo de aveia/i, [['colher de sopa',10]]],
+  [/^feijão branco cozido|^grão-de-bico cozido/i, [['colher de sopa',20],['concha média',80]]],
+  [/^uva passa/i, [['colher de sopa',15]]],
+  [/^tâmara/i, [['unidade',8]]],
+  [/^damasco/i, [['unidade',8]]],
+  [/^mirtilo/i, [['xícara',140],['punhado',30]]],
+  [/^geleia/i, [['colher de sopa',20]]],
+  [/^manteiga ghee/i, [['colher de chá',5],['colher de sopa',13]]],
+  [/^sorvete/i, [['bola',60]]],
+  [/^pizza/i, [['fatia',110]]],
+  [/^esfiha/i, [['unidade',70]]],
+  [/^vinho/i, [['taça (150 ml)',150]]],
+  [/^ketchup|^mostarda \(/i, [['colher de sopa',15]]],
   [/^pão trigo francês|^torrada pão francês/i, [['unidade',50]]],
   [/^torrada/i, [['unidade',10]]],
   [/^pão (de )?(forma|trigo forma|aveia forma|glúten forma|milho forma|de soja)/i, [['fatia',25]]],
