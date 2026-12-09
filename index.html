@@ -1310,7 +1310,7 @@ let ALI = null, aliP = null;
 function carregaAlimentos(){
   if (ALI) return Promise.resolve(ALI);
   if (!aliP) aliP = new Promise((res, rej) => {
-    const sc = document.createElement('script'); sc.src = 'alimentos.js?v=1';
+    const sc = document.createElement('script'); sc.src = 'alimentos.js?v=2';
     sc.onload = () => { ALI = new Map(); for (const a of (window.ALIMENTOS || [])) ALI.set('t'+a[0], {id:'t'+a[0], nome:nomeAmigavel(a[1], a[2], a[0]), orig:a[1], grupo:a[2], kcal:a[3], p:a[4], c:a[5], g:a[6]}); res(ALI); };
     sc.onerror = () => { aliP = null; rej(new Error('Não consegui carregar a tabela de alimentos')); };
     document.head.append(sc);
@@ -1340,7 +1340,7 @@ const NOMES = {
 const NOMES_ID = {5:'Arroz branco tipo 2 cozido',6:'Arroz branco tipo 2 cru',19:'Canjica crua',20:'Canjica com leite',23:'Mingau de milho infantil (pó)',24:'Mistura para vitamina (trigo, cevada e aveia)',
 25:'Cereal de milho',26:'Cereal de milho com açúcar (tipo Sucrilhos)',29:'Curau de milho verde',30:'Curau de milho verde (mistura em pó)',31:'Farinha de arroz',36:'Farinha láctea',
 37:'Massa de lasanha cozida',38:'Massa de lasanha crua',39:'Macarrão instantâneo (miojo)',40:'Macarrão (cru)',41:'Macarrão com ovos (cru)',42:'Amido de milho (Maizena)',45:'Milho verde em lata',
-46:'Mingau (pó)',47:'Pamonha',48:'Pão de aveia',49:'Pão de soja',50:'Pão de glúten',51:'Pão de milho',52:'Pão integral',54:'Pão doce (sovado)',59:'Massa de pastel crua',60:'Massa de pastel frita',
+46:'Mingau (pó)',47:'Pamonha',48:'Pão de forma de aveia',49:'Pão de soja',50:'Pão de forma de glúten',51:'Pão de forma de milho',52:'Pão de forma integral (tabela TACO)',54:'Pão doce (sovado)',59:'Massa de pastel crua',60:'Massa de pastel frita',
 61:'Pipoca',62:'Polenta',63:'Torrada (pão francês)',64:'Abóbora cabotiá cozida',65:'Abóbora cabotiá crua',66:'Abóbora menina crua',69:'Abóbora pescoço crua',
 86:'Mandioquinha cozida',87:'Mandioquinha crua',90:'Batata chips (pacote)',91:'Batata cozida',92:'Batata crua',93:'Batata frita',94:'Batata sauté',99:'Biscoito de polvilho',
 114:'Coentro desidratado',119:'Espinafre cru',120:'Espinafre refogado',121:'Farinha de mandioca',122:'Farinha de mandioca torrada',125:'Broto de feijão',135:'Folha de mostarda',136:'Nhoque de batata',
@@ -1382,7 +1382,7 @@ function nomeAmigavel(n, grupo, id){
   return x;
 }
 // os mais usados aparecem primeiro na busca
-const POPULARES = new Set(['Pão trigo francês','Pão de forma integral','Frango peito sem pele grelhado','Frango peito sem pele cozido','Arroz tipo 1 cozido','Arroz integral cozido','Feijão carioca cozido','Feijão preto cozido',
+const POPULARES = new Set(['Pão trigo francês','Pão de forma tradicional','Pão de forma integral','Frango peito sem pele grelhado','Frango peito sem pele cozido','Arroz tipo 1 cozido','Arroz integral cozido','Feijão carioca cozido','Feijão preto cozido',
   'Ovo de galinha inteiro cozido','Ovo de galinha inteiro frito','Banana prata crua','Banana nanica crua','Batata doce cozida','Batata inglesa cozida','Mandioca cozida','Carne bovina patinho sem gordura grelhado','Patinho moído cozido',
   'Whey protein concentrado (pó)','Whey protein isolado (pó)','Leite de vaca desnatado UHT','Leite de vaca integral','Iogurte natural','Iogurte natural desnatado','Aveia flocos crua','Tapioca goma hidratada','Queijo minas frescal',
   'Queijo mozarela','Mamão Papaia cru','Maçã Fuji com casca crua','Azeite de oliva extra virgem','Pasta de amendoim integral','Cuscuz de milho cozido','Tilápia filé grelhado','Salmão sem pele fresco grelhado','Atum conserva em óleo','Granola sem açúcar','Mel de abelha','Morango cru','Abacate cru']);
