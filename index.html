@@ -1791,6 +1791,19 @@ function barraMac(nome, feito, meta, cor){
     meta ? el('div',{class:'bar'}, el('i',{style:'width:'+pct+'%;background:'+cor})) : null);
 }
 
+// copiar refeição: duplicar no mesmo plano ou guardar para colar no plano de outro aluno
+function refCopiada(){ try { return JSON.parse(localStorage.getItem('tc-ref-copia') || 'null'); } catch(e){ return null; } }
+function copiarRefeicao(refs, ri){
+  const r = refs[ri], copia = () => JSON.parse(JSON.stringify(r));
+  sheet('Copiar "'+r.nome+'"', el('div',{},
+    el('button',{class:'btn', style:'width:100%', text:'Duplicar neste plano', onclick:() => {
+      const c = copia(); c.nome = r.nome+' (cópia)'; refs.splice(ri+1, 0, c); closeSheet(); render(); toast('Refeição duplicada ✓'); }}),
+    el('div',{style:'height:8px'}),
+    el('button',{class:'btn ghost', style:'width:100%', text:'Copiar para colar em outro aluno', onclick:() => {
+      try { localStorage.setItem('tc-ref-copia', JSON.stringify(copia())); } catch(e){}
+      closeSheet(); render(); toast('Copiada! No plano do outro aluno, toque em "📋 Colar" embaixo das refeições'); }}),
+    el('div',{class:'mut', style:'font-size:12.5px;margin-top:10px;line-height:1.45', text:'A cópia leva os alimentos, quantidades, trocas e observações. Depois é só ajustar o nome e o horário.'})));
+}
 function guardaRascDieta(){ const E = S.dEd; if (E && E.plano && JSON.stringify(E.plano) !== E.orig) try { localStorage.setItem('tc-dieta-rasc-'+E.uid, JSON.stringify({plano:E.plano, ts:Date.now()})); } catch(e){} }
 function dietaEdView(){
   const E = S.dEd, wrap = el('div');
@@ -1838,7 +1851,8 @@ function dietaEdView(){
       el('button',{class:'btn sm', text:'＋ Alimento', onclick:() => pickAlimento('Alimento – '+r.nome, f => { const it = novoItem(f, 100); it.trocas = trocasAuto(f, it, r); r.itens.push(it); render(); })}),
       ri > 0 ? el('button',{class:'link', style:'font-size:18px', text:'↑', onclick:() => { [refs[ri-1], refs[ri]] = [refs[ri], refs[ri-1]]; render(); }}) : null,
       ri < refs.length-1 ? el('button',{class:'link', style:'font-size:18px', text:'↓', onclick:() => { [refs[ri+1], refs[ri]] = [refs[ri], refs[ri+1]]; render(); }}) : null,
-      el('button',{class:'link', style:'margin-left:auto;color:var(--mut);font-size:13px', text:'remover refeição', onclick:() => confirmSheet('Remover "'+r.nome+'"?', 'Os alimentos dela saem do plano.', () => { refs.splice(ri, 1); render(); }, 'Remover')})),
+      el('button',{class:'link', style:'margin-left:auto;font-size:13px', text:'⧉ Copiar', onclick:() => copiarRefeicao(refs, ri)}),
+      el('button',{class:'link', style:'color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover "'+r.nome+'"?', 'Os alimentos dela saem do plano.', () => { refs.splice(ri, 1); render(); }, 'Remover')})),
       ...((r.itens || []).length ? [el('div',{class:'mut', style:'font-size:12px;margin-top:8px', text:'Refeição: '+macTxt(mr)})] : []));
     wrap.append(card);
   });
@@ -1846,7 +1860,8 @@ function dietaEdView(){
   wrap.append(el('div',{class:'nm', style:'margin-top:6px', text:'＋ Refeição'}),
     el('div',{class:'chips', style:'margin-top:6px'}, ...REF_NOMES.filter(([n]) => !usadas.has(n)).map(([n, h]) => el('button',{class:'chip', text:n, onclick:() => {
       refs.push({nome:n, hora:h, itens:[]}); refs.sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99')); render(); }})),
-      el('button',{class:'chip', text:'Outra…', onclick:() => { refs.push({nome:'Refeição', hora:'', itens:[]}); render(); }})));
+      el('button',{class:'chip', text:'Outra…', onclick:() => { refs.push({nome:'Refeição', hora:'', itens:[]}); render(); }}),
+      ...(() => { const c = refCopiada(); return c ? [el('button',{class:'chip on', text:'📋 Colar "'+c.nome+'"', onclick:() => { refs.push(JSON.parse(JSON.stringify(c))); refs.sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99')); render(); toast('Refeição colada ✓'); }})] : []; })()));
   wrap.append(el('label',{text:'Orientações gerais (água, temperos, o que evitar…)', style:'margin-top:14px'}),
     el('textarea',{rows:4, style:'width:100%', value:D.obs || '', oninput: e => { D.obs = e.target.value; }}));
   wrap.append(el('button',{class:'btn', style:'width:100%;margin:14px 0 90px', text:'Salvar e enviar para o aluno', onclick: async () => {
