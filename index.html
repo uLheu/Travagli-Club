@@ -450,6 +450,7 @@ function el(tag, attrs, ...kids){
     else if (k === 'html') n.innerHTML = v; // only for static, trusted markup
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
     else if (k === 'style') n.style.cssText = v;
+    else if (k === 'value' && tag === 'textarea') n.value = v; // textarea não aceita value como atributo
     else n.setAttribute(k, v === true ? '' : v);
   }
   for (const c of kids.flat()){ if (c == null || c === false) continue; n.append(c.nodeType ? c : document.createTextNode(String(c))); }
@@ -1843,7 +1844,7 @@ async function modelosSheet(E){
       el('div',{class:'row', style:'align-items:center'}, el('b',{style:'flex:1', text:vs[0].nome}),
         el('button',{class:'link', style:'color:var(--mut);font-size:12px', text:'apagar', onclick:() => confirmSheet('Apagar o modelo "'+vs[0].nome+'"?', 'Apaga todas as '+vs.length+' versões. Os planos dos alunos não mudam.', async () => { await w(async () => { for (const v of vs) await S.db.doc(MOD_PATH+'/'+v.id).delete(); }, 'Modelo apagado'); }, 'Apagar')})),
       el('div',{class:'chips', style:'margin-top:8px'}, ...vs.map(v => el('button',{class:'chip'+(v.base ? ' on' : ''), text:(v.base ? v.kcal : v.alvo).toLocaleString('pt-BR')+' kcal'+(v.base ? ' (original)' : ''), onclick:() => {
-        const usar = () => { const meta = E.plano && E.plano.meta; E.plano = {...JSON.parse(JSON.stringify(v.plano)), meta: meta || null}; closeSheet(); render(); toast('Modelo aplicado: '+v.kcal.toLocaleString('pt-BR')+' kcal. Revise e salve.'); };
+        const usar = () => { const meta = E.plano && E.plano.meta, obs = (E.plano && E.plano.obs) || obsPadrao(E.uid); E.plano = {...JSON.parse(JSON.stringify(v.plano)), meta: meta || null, obs}; closeSheet(); render(); toast('Modelo aplicado: '+v.kcal.toLocaleString('pt-BR')+' kcal. Revise e salve.'); };
         if ((D.refeicoes || []).some(r => (r.itens || []).length)) confirmSheet('Usar "'+v.nome+'" – '+v.kcal.toLocaleString('pt-BR')+' kcal?', 'O plano que está montado aqui é substituído. Nada vai para o aluno até você salvar.', usar, 'Usar modelo');
         else usar();
       }})))));
@@ -1851,6 +1852,25 @@ async function modelosSheet(E){
   box.replaceChildren(...kids);
 }
 
+// orientações que já vêm prontas no plano alimentar (o Léo ajusta o que precisar)
+function obsPadrao(uid){
+  const avs = (S.fichaUser === uid ? S.fichaAvs : null) || [], peso = +((avs[avs.length-1] || {}).peso) || 0;
+  const litros = peso ? (Math.round(peso * 35 / 100) / 10).toLocaleString('pt-BR', {minimumFractionDigits:1}) : '';
+  const agua = peso
+    ? '💧 Água: beba cerca de '+litros+' litros por dia (35 ml por kg de peso; você tem '+String(peso).replace('.', ',')+' kg). Nos dias de treino, some mais uns 500 ml. Vá bebendo ao longo do dia: deixe uma garrafinha sempre por perto.'
+    : '💧 Água: beba 35 ml por kg de peso por dia (ex.: 70 kg = 2,5 litros). Nos dias de treino, some mais uns 500 ml. Vá bebendo ao longo do dia: deixe uma garrafinha sempre por perto.';
+  return [agua,
+    '🍳 Evite frituras. Prefira grelhado, assado, cozido ou na airfryer.',
+    '🍔 Refeição livre: 1 vez por semana. É uma refeição (não o dia todo): coma o que quiser, sem exagero, e na refeição seguinte volte ao plano normalmente.',
+    '☕ Café sem açúcar: liberado. Se quiser adoçar, use adoçante.',
+    '🥤 Refrigerante zero: liberado, mas com moderação.',
+    '🥗 Verduras e legumes à vontade no almoço e no jantar (folhas, tomate, pepino, abobrinha, brócolis, cenoura…).',
+    '🧂 Temperos naturais à vontade (alho, cebola, cheiro-verde, limão, ervas, páprica). Use pouco sal e evite temperos prontos em cubo ou sachê.',
+    '⚖️ Os gramas são do alimento pronto (cozido, grelhado), a não ser quando estiver escrito "cru". No começo, pese para aprender a medida; depois dá para ir no olho.',
+    '🔁 As opções com "ou" já estão equivalentes: pode trocar à vontade dentro da mesma refeição.',
+    '⏰ Tente não pular refeições e manter horários parecidos todos os dias.',
+    '🍺 Bebida alcoólica: o ideal é evitar. Se for beber, que seja no dia da refeição livre.'].join('\n');
+}
 // copiar refeição: duplicar no mesmo plano ou guardar para colar no plano de outro aluno
 function refCopiada(){ try { return JSON.parse(localStorage.getItem('tc-ref-copia') || 'null'); } catch(e){ return null; } }
 function copiarRefeicao(refs, ri){
@@ -1924,8 +1944,12 @@ function dietaEdView(){
       refs.push({nome:n, hora:h, itens:[]}); refs.sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99')); render(); }})),
       el('button',{class:'chip', text:'Outra…', onclick:() => { refs.push({nome:'Refeição', hora:'', itens:[]}); render(); }}),
       ...(() => { const c = refCopiada(); return c ? [el('button',{class:'chip on', text:'📋 Colar "'+c.nome+'"', onclick:() => { refs.push(JSON.parse(JSON.stringify(c))); refs.sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99')); render(); toast('Refeição colada ✓'); }})] : []; })()));
-  wrap.append(el('label',{text:'Orientações gerais (água, temperos, o que evitar…)', style:'margin-top:14px'}),
-    el('textarea',{rows:4, style:'width:100%', value:D.obs || '', oninput: e => { D.obs = e.target.value; }}));
+  if ((D.obs == null || D.obs === '') && (S.fichaUser !== E.uid || S.fichaAvs)){ const antes = JSON.stringify(D) === E.orig; D.obs = obsPadrao(E.uid); if (antes) E.orig = JSON.stringify(D); }
+  const taObs = el('textarea',{rows:14, style:'width:100%;line-height:1.45', value:D.obs || '', oninput: e => { D.obs = e.target.value; }});
+  wrap.append(el('div',{class:'row', style:'align-items:baseline;margin-top:14px'},
+      el('label',{text:'Orientações gerais', style:'flex:1;margin:0'}),
+      el('button',{class:'link', style:'font-size:13px', text:'↺ Voltar ao padrão', onclick:() => confirmSheet('Voltar às orientações padrão?', 'O texto atual é trocado pelo padrão, com a água calculada pelo peso da última avaliação.', () => { D.obs = obsPadrao(E.uid); render(); }, 'Usar o padrão')})),
+    taObs);
   wrap.append(el('button',{class:'btn', style:'width:100%;margin:14px 0 90px', text:'Salvar e enviar para o aluno', onclick: async () => {
     const limpo = {refeicoes:refs.map(r => ({nome:(r.nome||'Refeição').trim().slice(0,40), hora:r.hora || '', itens:(r.itens||[]).filter(i => i.q > 0)})), obs:(D.obs||'').trim().slice(0,2000), meta:D.meta || null, upd:Date.now()};
     const ok = await w(() => S.db.doc('fichas/'+E.uid+'/dieta/atual').set(limpo), 'Plano alimentar enviado para '+nick(E.uid));
