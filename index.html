@@ -426,6 +426,17 @@ if ('serviceWorker' in navigator){
     });
   }).catch(() => {});
 }
+// aviso quando está sem internet (o app continua mostrando o que já estava salvo)
+function avisoOffline(){
+  let b = document.getElementById('offl');
+  if (navigator.onLine){ if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement('div'); b.id = 'offl'; b.textContent = 'Sem internet · mostrando o que está salvo no celular';
+  b.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:60;background:#2a1f05;color:#ffd24a;border:1px solid rgba(255,210,74,.4);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;white-space:nowrap';
+  document.body.append(b);
+}
+window.addEventListener('online', avisoOffline); window.addEventListener('offline', avisoOffline);
+setTimeout(avisoOffline, 1500);
 // não recarrega sozinho (para não perder o que está sendo anotado); mostra um botão
 function mostrarAtualizacao(){
   if (document.getElementById('upd')) return;
@@ -1177,6 +1188,24 @@ function montaDock(){
   const mb = nav.querySelector('[data-tab=mais]'); if (mb){ mb.querySelector('.dot')?.remove(); if (myInvites().length) mb.append(el('b',{class:'dot'})); }
   const pb = $('#plusBtn'); if (pb) pb.style.visibility = S.prev ? 'hidden' : '';
 }
+// ---------- backup: baixa uma cópia de todos os dados do Club (só o Léo) ----------
+async function fazerBackup(){
+  toast('Juntando os dados…');
+  try {
+    const linhas = [];
+    for (let de = 0; ; de += 1000){
+      const {data, error} = await sb.from('docs').select('path,data').order('path').range(de, de + 999);
+      if (error) throw error; linhas.push(...(data || [])); if (!data || data.length < 1000) break;
+    }
+    const blob = new Blob([JSON.stringify({app:'Travagli Club', criado:new Date().toISOString(), total:linhas.length, docs:linhas})], {type:'application/json'});
+    const nome = 'backup-travagli-club-'+today()+'.json', file = new File([blob], nome, {type:'application/json'});
+    try { localStorage.setItem('tc-backup', String(Date.now())); } catch(e){}
+    try { if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:nome}); toast('Backup pronto ✓ ('+linhas.length+' registros)'); render(); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.append(a); a.click(); a.remove();
+    toast('Backup baixado ✓ ('+linhas.length+' registros)'); render();
+  } catch(e){ toast('Não consegui fazer o backup: '+(e.message || e)); }
+}
+const diasSemBackup = () => { const t = +(localStorage.getItem('tc-backup') || 0); return t ? Math.floor((Date.now() - t) / 86400000) : null; };
 function abrirMais(){
   const leo = S.isOwner && !S.prev;
   const it = (ic, nome, fn, hl) => el('button',{class:'mais-it'+(hl ? ' hl' : ''), onclick:() => { closeSheet(); fn(); }}, el('i',{text:ic}), el('span',{text:nome}));
@@ -1185,7 +1214,7 @@ function abrirMais(){
     it('🏆','Ranking', () => go('rank'), true),
     it('⚡','Desafios', () => go('chal')),
     it('👥', 'Grupos'+(convites ? ' ('+convites+')' : ''), () => go('grp'))];
-  if (leo) itens.push(it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')));
+  if (leo) itens.push(it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('💾','Backup', () => fazerBackup()));
   else itens.push(it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')));
   itens.push(it('👤','Perfil', () => go('me')));
   if (S.prev) itens.push(it('🚪','Sair do modo aluno', () => sairPreview()));
@@ -1299,6 +1328,8 @@ function painelView(){
   // um cartão por aluno, juntando os motivos
   const porAluno = new Map(); for (const x of lista){ const y = porAluno.get(x.id); if (y){ y.txt += ' · '+x.txt; } else porAluno.set(x.id, {...x}); }
   lista.length = 0; lista.push(...porAluno.values());
+  { const d = diasSemBackup(); if (d == null || d >= 7) wrap.append(el('button',{class:'card pad row', style:'width:100%;text-align:left;gap:10px;align-items:center;margin-bottom:12px;border-color:rgba(255,210,74,.35)', onclick:fazerBackup},
+      el('span',{style:'font-size:22px', text:'💾'}), el('div',{style:'flex:1'}, el('div',{class:'nm', text: d == null ? 'Faça o primeiro backup' : 'Último backup há '+d+' dias'}), el('div',{class:'mut', style:'font-size:12px', text:'Uma cópia de tudo (alunos, avaliações, treinos, dietas). Toque para baixar e guarde no Drive ou no e-mail.'})))); }
   wrap.append(el('div',{class:'sec-t'}, el('span',{text:'Precisa de você'}), el('button',{class:'link', style:'font-size:13px;margin-left:auto', text:'todos', onclick:() => go('area')})));
   if (!lista.length) wrap.append(el('div',{class:'mut', style:'padding:4px 4px 0', text:'Tudo em dia por aqui. ✨'}));
   for (const x of lista.slice(0, 8)) wrap.append(el('button',{class:'alrt', onclick:() => openFicha(x.id)}, avatar(x.id),
@@ -1899,7 +1930,8 @@ function dietaEdView(){
     el('div',{class:'row', style:'gap:6px;margin-bottom:10px'},
       el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'⚡ Gasto', onclick:() => gastoSheet(E.uid, D, meta => { D.meta = meta; render(); })}),
       el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📚 Modelos', onclick:() => modelosSheet(E)}),
-      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📄 PDF', onclick:() => gerarPdfDieta(D, nick(E.uid))})),
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📄 PDF', onclick:() => gerarPdfDieta(D, nick(E.uid))}),
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'🛒 Lista', onclick:() => listaComprasSheet(D, nick(E.uid))})),
     el('div',{class:'nm', text:'Total do dia'}),
     m ? el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Meta: '+m.kcal+' kcal ('+(m.eq || 'manual')+(m.get ? ', GET '+m.get : '')+')'}) : el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Sem meta. Toque em ⚡ para calcular pelo gasto energético.'}),
     barraMac('Calorias', tot.kcal, m && m.kcal, 'var(--acc)'),
@@ -2078,6 +2110,58 @@ async function gerarPdfDieta(D, nomeAluno){
   return blob;
 }
 
+
+// ---------- lista de compras: soma o plano alimentar para X dias ----------
+// alimentos prontos viram peso cru aproximado (o que se compra)
+const CRU = [[/^arroz .*cozido/i, 1/2.6, 'cru'], [/^(feijão|lentilha|grão-de-bico|ervilha).*cozid/i, 1/2.4, 'cru'], [/^macarrão.*cozido/i, 1/2.3, 'cru'], [/^quinoa cozida/i, 1/2.7, 'crua'],
+  [/(frango|patinho|alcatra|contrafilé|contra-filé|filé mignon|coxão|músculo|acém|lombo|porco|tilápia|salmão|merluza|pescada|peixe|carne).*(grelhad|assad|cozid)/i, 1.35, 'cru'],
+  [/^(batata|mandioca|mandioquinha|batata baroa|inhame).*(cozid|assad)/i, 1.1, 'crua']];
+function listaCompras(D, dias){
+  const mapa = new Map();
+  for (const r of (D.refeicoes || [])) for (const it of (r.itens || [])){
+    if (!(it.q > 0)) continue;
+    const orig = ((ALI && ALI.get(it.f)) || {}).orig || it.nome;
+    const k = it.f || it.nome; const e = mapa.get(k) || {nome:it.nome, orig, f:it.f, g:0};
+    e.g += it.q * dias; mapa.set(k, e);
+  }
+  const secoes = {'Hortifrúti':[], 'Carnes, peixes e ovos':[], 'Laticínios':[], 'Mercearia':[]};
+  for (const e of mapa.values()){
+    const grupo = ((ALI && ALI.get(e.f)) || {}).grupo || '';
+    let g = e.g, obs = '';
+    const cv = CRU.find(([re]) => re.test(e.orig) || re.test(e.nome)); if (cv){ g = g * cv[1]; obs = cv[2]; }
+    const m = medidasDe({f:e.f, nome:e.nome, orig:e.orig})[0];
+    let qtd = g >= 1000 ? (Math.round(g / 100) / 10).toLocaleString('pt-BR')+' kg' : Math.round(g / 10) * 10+' g';
+    if (m && /ml\)/.test(m.n)) qtd = qtd.replace(' kg', ' L').replace(/ g$/, ' ml');
+    if (!cv && m && !MED_COLHER.test(m.n)){ const n = Math.ceil(g / m.g); qtd = n+' '+(n > 1 ? plUn(m.n).replace(/ \(.*\)/, '') : m.n.replace(/ \(.*\)/, ''))+' ('+qtd+')'; }
+    const sec = /Frutas|Verduras/.test(grupo) ? 'Hortifrúti' : /Carnes|Pescados|Ovos/.test(grupo) ? 'Carnes, peixes e ovos' : /Leite/.test(grupo) ? 'Laticínios' : 'Mercearia';
+    secoes[sec].push({nome:e.nome.replace(/ (cozido|cozida|grelhado|grelhada|assado|assada)\b.*$/i, ''), qtd:qtd + (obs ? ' '+obs : '')});
+  }
+  for (const k in secoes) secoes[k].sort((a,b) => a.nome.localeCompare(b.nome));
+  return secoes;
+}
+async function listaComprasSheet(D, nome){
+  await carregaAlimentos().catch(() => {});
+  let dias = 7;
+  const box = el('div');
+  const texto = sec => '🛒 Lista de compras – '+dias+(dias > 1 ? ' dias' : ' dia')+(nome ? ' ('+nome+')' : '')+'\n'
+    + Object.entries(sec).filter(([, xs]) => xs.length).map(([k, xs]) => '\n'+k.toUpperCase()+'\n'+xs.map(x => '☐ '+x.nome+' – '+x.qtd).join('\n')).join('\n');
+  const desenha = () => {
+    const sec = listaCompras(D, dias);
+    box.replaceChildren(
+      el('div',{class:'chips', style:'margin-bottom:10px'}, ...[1,3,7,15,30].map(n => el('button',{class:'chip'+(dias === n ? ' on' : ''), text:n+(n > 1 ? ' dias' : ' dia'), onclick:() => { dias = n; desenha(); }}))),
+      ...Object.entries(sec).filter(([, xs]) => xs.length).map(([k, xs]) => el('div',{style:'margin-bottom:12px'},
+        el('div',{class:'mut', style:'font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px', text:k}),
+        ...xs.map(x => el('label',{class:'row', style:'gap:10px;padding:7px 0;border-bottom:1px solid var(--line);align-items:center'},
+          el('input',{type:'checkbox'}), el('span',{style:'flex:1', text:x.nome}), el('b',{style:'font-size:14px;text-align:right', text:x.qtd}))))),
+      el('div',{class:'mut', style:'font-size:12px;line-height:1.45;margin:6px 0 12px', text:'Arroz, feijão, macarrão e carnes aparecem no peso cru (o que se compra). As trocas não entram na conta. Valores aproximados.'}),
+      el('div',{class:'row', style:'gap:8px'},
+        el('button',{class:'btn ghost', style:'flex:1', text:'📋 Copiar', onclick: async () => { try { await navigator.clipboard.writeText(texto(sec)); toast('Lista copiada ✓'); } catch(e){ toast('Não consegui copiar'); } }}),
+        el('button',{class:'btn', style:'flex:1', text:'📤 Enviar', onclick: async () => { try { if (navigator.share) await navigator.share({text:texto(sec)}); else { await navigator.clipboard.writeText(texto(sec)); toast('Lista copiada ✓'); } } catch(e){} }})));
+  };
+  desenha();
+  sheet('🛒 Lista de compras', box);
+}
+
 function dietaView(){
   const D = S.myDieta, wrap = el('div');
   wrap.append(el('h2',{text:'Plano alimentar'}));
@@ -2088,7 +2172,9 @@ function dietaView(){
     return wrap;
   }
   const tot = macDia(D);
-  wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-bottom:12px', text:'📄 Baixar PDF para imprimir', onclick:() => gerarPdfDieta(D, nick(S.me))}));
+  wrap.append(el('div',{class:'row', style:'gap:8px;margin-bottom:12px'},
+    el('button',{class:'btn ghost', style:'flex:1', text:'📄 PDF', onclick:() => gerarPdfDieta(D, nick(S.me))}),
+    el('button',{class:'btn ghost', style:'flex:1', text:'🛒 Lista de compras', onclick:() => listaComprasSheet(D)})));
   wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px'},
     el('div',{class:'mut', style:'font-size:12px', text:'Total do dia'+(D.upd ? ' · atualizado em '+fmtDate(new Date(D.upd).toISOString().slice(0,10)) : '')}),
     el('div',{style:'font-size:30px;font-weight:800;margin-top:2px', text:r0(tot.kcal)+' kcal'}),
