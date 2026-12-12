@@ -1492,6 +1492,55 @@ async function fazerBackup(){
   } catch(e){ toast('Não consegui fazer o backup: '+(e.message || e)); }
 }
 const diasSemBackup = () => { const t = +(localStorage.getItem('tc-backup') || 0); return t ? Math.floor((Date.now() - t) / 86400000) : null; };
+
+// ---------- importar mural de um app antigo (arquivo .json exportado de lá) ----------
+function importarMural(){
+  const inp = el('input',{type:'file', accept:'application/json,.json', style:'display:none'});
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    let J; try { J = JSON.parse(await f.text()); } catch(e){ toast('Arquivo inválido'); return; }
+    const ks = (J.checkins || []).filter(k => k && k.id && k.u && k.date);
+    if (!ks.length){ toast('Nenhum post no arquivo'); return; }
+    const velhos = [...new Set(ks.map(k => k.u))];
+    const nomeVelho = u => (J.members && J.members[u] && J.members[u].nick) || 'Sem nome';
+    const novos = [...S.members.entries()].map(([id, m]) => [id, m.nick || nick(id)]);
+    const achar = n => { const a = (n || '').toLowerCase().split(' ')[0]; const x = novos.find(([, nn]) => (nn || '').toLowerCase().split(' ')[0] === a); return x ? x[0] : ''; };
+    const mapa = {};
+    const linhas = velhos.map(u => {
+      mapa[u] = achar(nomeVelho(u));
+      const sel = el('select',{onchange:e => { mapa[u] = e.target.value; }},
+        el('option',{value:'', text:'— não importar —'}), ...novos.map(([id, n]) => el('option',{value:id, text:n})));
+      sel.value = mapa[u];
+      return el('div',{style:'margin-bottom:12px'}, el('label',{text:nomeVelho(u)+' ('+ks.filter(k => k.u === u).length+' posts) →'}), sel);
+    });
+    const btn = el('button',{class:'btn', text:'Importar '+ks.length+' posts', onclick: async () => {
+      btn.disabled = true; let n = 0, pul = 0;
+      for (const k of ks){
+        const uid = mapa[k.u]; if (!uid){ pul++; continue; }
+        const id = 'imp_'+k.id;
+        if (S.checkins.some(c => c.id === id)){ pul++; continue; }
+        btn.textContent = 'Importando '+(n + 1)+'…';
+        const data = {u:uid, date:k.date, ts:k.ts || Date.now(), a:k.a || 'Musculação', as:[k.a || 'Musculação'], min:k.min || null, km:null, ch:null, cap:(k.cap || '').slice(0,400), tipo:null};
+        const ok = await w(async () => {
+          const ph = J.photos && J.photos[k.id];
+          if (ph){
+            const path = 'checkins/'+uid+'/'+id+'.jpg';
+            const blob = await (await fetch(ph)).blob();
+            const up = await FOTOS().upload(path, blob, {contentType:'image/jpeg', upsert:true}).catch(e => ({error:e}));
+            if (up && !up.error) data.st = path; else await S.db.doc('photos/'+id).set({d:ph, u:uid});
+          }
+          await S.db.doc('checkins/'+id).set(data);
+        });
+        if (ok) n++;
+      }
+      closeSheet(); toast(n+' posts importados ✓'+(pul ? ' ('+pul+' pulados)' : '')); go('feed');
+    }});
+    sheet('Importar mural antigo', el('div',{},
+      el('p',{class:'mut', text:'Escolha quem é quem no app novo. Quem ainda não entrou no app aparece como "não importar" — dá pra importar de novo depois, sem duplicar.'}),
+      ...linhas, btn));
+  };
+  document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
+}
 function abrirMais(){
   const leo = S.isOwner && !S.prev;
   const it = (ic, nome, fn, hl) => el('button',{class:'mais-it'+(hl ? ' hl' : ''), onclick:() => { closeSheet(); fn(); }}, el('i',{text:ic}), el('span',{text:nome}));
@@ -1501,7 +1550,7 @@ function abrirMais(){
     it('⚡','Desafios', () => go('chal')),
     it('👥', 'Grupos'+(convites ? ' ('+convites+')' : ''), () => go('grp'))];
   const nl = S.chat ? totalNaoLidas() : 0;
-  if (leo) itens.push(it('💬','Mensagens'+(nl ? ' ('+nl+')' : ''), () => { S.chatWith = null; go('chat'); }, nl > 0), it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('💾','Backup', () => fazerBackup()));
+  if (leo) itens.push(it('💬','Mensagens'+(nl ? ' ('+nl+')' : ''), () => { S.chatWith = null; go('chat'); }, nl > 0), it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('💾','Backup', () => fazerBackup()), it('📥','Importar mural antigo', () => importarMural()));
   else itens.push(it('💬','Falar com a Roberta'+(nl ? ' ('+nl+')' : ''), () => go('chat'), nl > 0), it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')), it('📝','Anamnese', () => abrirAnamnese(S.me)));
   itens.push(it('👤','Perfil', () => go('me')));
   if (S.prev) itens.push(it('🚪','Sair do modo aluno', () => sairPreview()));
