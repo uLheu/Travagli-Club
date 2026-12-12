@@ -228,6 +228,12 @@ create policy fotos_delete on storage.objects for delete to authenticated using 
   )
 );
 
+-- ---------- permissões da tabela (projetos novos do Supabase não dão sozinhos) ----------
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on table public.docs to authenticated;
+grant select on table public.docs to anon;
+grant all on table public.docs to service_role;
+
 -- ---------- por último: a Roberta como dona ----------
 -- 1) Em Authentication > Users, convide o e-mail da Roberta (Invite user) e copie o "User UID" dela.
 -- 2) Troque COLE-AQUI-O-UID-DA-ROBERTA abaixo pelo UID e rode só esta linha:
