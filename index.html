@@ -166,6 +166,7 @@
   .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
   input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;flex:none;accent-color:var(--acc)}
   .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  @keyframes pop{0%{transform:scale(.2)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
   .post .pw{touch-action:manipulation;-webkit-user-select:none;user-select:none}
   .burst{position:absolute;left:50%;top:50%;width:110px;height:110px;margin:-55px 0 0 -55px;color:#fff;pointer-events:none;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45));animation:burst .85s ease-out forwards;z-index:3}
   .burst svg{width:100%;height:100%;fill:#ff3b5c}
@@ -585,6 +586,8 @@ async function boot(){
     S.sessoes = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0));
     schedule();
   }, onErr);
+  S.chat = new Map(); S.chatLido = new Map(); iniciarExtras();
+  if (!S.isOwner) lerAnamnese(S.me, a => { S.temAnam = !!(a && a.ts); schedule(); });
   db.collection('acervo').onSnapshot(snap => {
     S.acervo = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0));
     schedule();
@@ -631,7 +634,7 @@ async function render(){
     main.replaceChildren(onboarding());
     return;
   }
-  $('#nav').style.display = ['plan','coach','logsess','logpick','hxedit','cxedit','tlog','dietaEd'].includes(S.tab) ? 'none' : 'flex';
+  $('#nav').style.display = ['plan','coach','logsess','logpick','hxedit','cxedit','tlog','dietaEd'].includes(S.tab) || (S.tab === 'chat' && (!S.isOwner || S.prev || S.chatWith)) ? 'none' : 'flex';
   $('#meBtn').replaceChildren(avatar(S.me));
   const ids = [...S.members.keys()];
   try { S.profiles = await S.user.profiles(ids); } catch(e){}
@@ -668,6 +671,8 @@ function montarView(main){
   else if (S.tab === 'progresso') view = progressView();
   else if (S.tab === 'acervo') view = acervoView();
   else if (S.tab === 'user') view = userView(S.viewUser);
+  else if (S.tab === 'chat') view = chatView();
+  else if (S.tab === 'anamnese') view = anamneseView();
   let y = window.scrollY;
   if (S.restoreY != null){ y = S.restoreY; S.restoreY = null; }
   if (S.prev) view = el('div',{}, el('div',{class:'prev-bar'}, el('span',{style:'flex:1', text:'👁 Vendo como '+nick(S.me)+' (só visualização)'}), el('button',{class:'btn sm', style:'width:auto', text:'Sair', onclick:sairPreview})), view);
@@ -1215,11 +1220,240 @@ function montaDock(){
     nav.replaceChildren(...defs.map(d => d ? el('button',{'data-tab':d[0], onclick:() => d[0] === 'mais' ? abrirMais() : go(d[0])}, el('i',{text:d[1]}), el('span',{text:d[2]})) :
       el('button',{class:'dk-fab', id:'plusBtn', 'aria-label':'Registrar treino', onclick:() => { if (!S.prev) openCheckin(); }}, el('span',{text:'+'}))));
   }
-  const ativo = ['home','treino','dieta','area','biblio'].includes(S.tab) ? S.tab : (['rank','chal','grp','feed','me','logbook'].includes(S.tab) ? 'mais' : '');
+  const ativo = ['home','treino','dieta','area','biblio'].includes(S.tab) ? S.tab : (['rank','chal','grp','feed','me','logbook','chat','anamnese'].includes(S.tab) ? 'mais' : '');
   nav.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === ativo));
-  const mb = nav.querySelector('[data-tab=mais]'); if (mb){ mb.querySelector('.dot')?.remove(); if (myInvites().length) mb.append(el('b',{class:'dot'})); }
+  const mb = nav.querySelector('[data-tab=mais]'); if (mb){ mb.querySelector('.dot')?.remove(); if (myInvites().length || (S.chat && totalNaoLidas())) mb.append(el('b',{class:'dot'})); }
   const pb = $('#plusBtn'); if (pb) pb.style.visibility = S.prev ? 'hidden' : '';
 }
+// ===================== CHAT ALUNO ↔ LÉO =====================
+// mensagens em sessoes/<aluno>/chat/<id> = {de, txt, ts}; leitura em sessoes/<aluno>/chatlido/<leo|aluno> = {ts}
+// (só o aluno e o Léo enxergam essa pasta)
+function iniciarExtras(){
+  const tratar = rows => {
+    const chat = new Map(), lido = new Map();
+    for (const r of rows){ const p = r.path.split('/'), uid = p[1], tipo = p[2];
+      if (tipo === 'chat'){ if (!chat.has(uid)) chat.set(uid, []); chat.get(uid).push({id:p[3], ...r.data}); }
+      else if (tipo === 'chatlido'){ if (!lido.has(uid)) lido.set(uid, {}); lido.get(uid)[p[3]] = (r.data || {}).ts || 0; } }
+    for (const l of chat.values()) l.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    S.chat = chat; S.chatLido = lido; atualizaChatAberto(); schedule();
+  };
+  const pre = S.isOwner ? 'sessoes/%/chat%' : 'sessoes/'+S.me+'/chat%';
+  watch(p => S.isOwner ? /^sessoes\/[^/]+\/chat(lido)?\//.test(p) : p.startsWith('sessoes/'+S.me+'/chat'),
+    () => selectAll(() => sb.from('docs').select('path,data').like('path', pre).order('path')), tratar, e => console.warn(e), 'chat:'+(S.isOwner ? 'all' : 'me'));
+}
+const papelChat = () => S.isOwner && !S.prev ? 'leo' : 'aluno';
+function naoLidas(uid){
+  const msgs = (S.chat && S.chat.get(uid)) || [], lido = ((S.chatLido && S.chatLido.get(uid)) || {})[papelChat()] || 0;
+  return msgs.filter(m => m.de !== S.me && (m.ts || 0) > lido).length;
+}
+const totalNaoLidas = () => S.isOwner && !S.prev ? [...((S.chat && S.chat.keys()) || [])].reduce((a, u) => a + naoLidas(u), 0) : naoLidas(S.me);
+function abrirChat(uid){ S.chatWith = uid; go('chat'); }
+function marcarLido(uid){
+  const msgs = (S.chat && S.chat.get(uid)) || []; if (!msgs.length) return;
+  const ult = msgs[msgs.length-1].ts || 0, papel = papelChat(), atual = ((S.chatLido && S.chatLido.get(uid)) || {})[papel] || 0;
+  if (ult > atual && !S.prev){ if (!S.chatLido.has(uid)) S.chatLido.set(uid, {}); S.chatLido.get(uid)[papel] = ult; S.db.doc('sessoes/'+uid+'/chatlido/'+papel).set({ts:ult}).catch(() => {}); }
+}
+function bolhas(uid){
+  const msgs = (S.chat && S.chat.get(uid)) || [], box = el('div',{id:'chatList', style:'flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:6px 0 10px'});
+  if (!msgs.length) box.append(el('div',{class:'empty', style:'padding:30px 10px'}, el('div',{class:'big', text:'💬'}), S.isOwner && !S.prev ? 'Nenhuma mensagem ainda. Mande a primeira!' : 'Mande uma mensagem para o Léo: dúvidas do treino, da dieta, dores, recados…'));
+  let dia = '';
+  for (const m of msgs){
+    const d = dstr(new Date(m.ts || 0));
+    if (d !== dia){ dia = d; box.append(el('div',{class:'mut', style:'text-align:center;font-size:11px;margin:8px 0 2px', text: d === today() ? 'Hoje' : d === addDays(today(), -1) ? 'Ontem' : fmtDate(d)})); }
+    const meu = m.de === S.me;
+    box.append(el('div',{style:'max-width:80%;align-self:'+(meu ? 'flex-end' : 'flex-start')+';padding:9px 12px;border-radius:'+(meu ? '16px 16px 4px 16px' : '16px 16px 16px 4px')+';background:'+(meu ? 'var(--acc)' : 'var(--card2)')+';color:'+(meu ? '#04121d' : 'var(--tx)')+';line-height:1.4;white-space:pre-wrap;word-break:break-word'},
+      el('span',{text:m.txt || ''}), el('span',{style:'display:block;text-align:right;font-size:10px;opacity:.65;margin-top:2px', text:hm(m.ts || 0)})));
+  }
+  return box;
+}
+function atualizaChatAberto(){
+  const lista = document.getElementById('chatList'); if (!lista || S.tab !== 'chat') return;
+  const uid = S.isOwner && !S.prev ? S.chatWith : S.me; lista.replaceWith(bolhas(uid)); marcarLido(uid);
+  setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
+}
+function chatView(){
+  const leo = S.isOwner && !S.prev, uid = leo ? S.chatWith : S.me, wrap = el('div',{style:'min-height:calc(100dvh - 110px);display:flex;flex-direction:column'});
+  if (leo && !uid) return inboxView();
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px;margin-bottom:6px'},
+    el('button',{class:'link', text:'‹', style:'font-size:26px;padding:0 6px', onclick:() => leo ? (S.chatWith = null, go('chat')) : go('home')}),
+    leo ? avatar(uid, 'sm') : el('img',{src:'img/logo0.png', alt:'', style:'width:34px;height:34px;object-fit:contain'}),
+    el('div',{style:'flex:1'}, el('div',{class:'nm', text: leo ? nick(uid) : 'Léo · Travagli Personal'}), el('div',{class:'mut', style:'font-size:12px', text: leo ? 'conversa privada' : 'seu personal · conversa privada'})),
+    leo ? el('button',{class:'link', style:'font-size:13px', text:'ficha', onclick:() => openFicha(uid)}) : null));
+  wrap.append(bolhas(uid));
+  const ta = el('textarea',{rows:1, placeholder:'Escreva uma mensagem…', style:'flex:1;resize:none;max-height:120px;border-radius:20px;padding:10px 14px', value:S.chatDraft || '',
+    oninput: e => { S.chatDraft = e.target.value; e.target.style.height = 'auto'; e.target.style.height = Math.min(120, e.target.scrollHeight)+'px'; }});
+  const enviar = async () => {
+    const txt = (ta.value || '').trim(); if (!txt || S.prev) return;
+    ta.value = ''; S.chatDraft = ''; ta.style.height = 'auto';
+    const m = {de:S.me, txt:txt.slice(0, 2000), ts:Date.now()};
+    if (!S.chat.has(uid)) S.chat.set(uid, []); S.chat.get(uid).push({id:'tmp', ...m}); atualizaChatAberto();
+    try { await S.db.doc('sessoes/'+uid+'/chat/'+newId()).set(m); } catch(e){ toast('Não enviou: '+e.message); }
+  };
+  wrap.append(el('div',{style:'position:sticky;bottom:0;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(5,7,11,0),var(--bg) 30%);display:flex;gap:8px;align-items:flex-end'},
+    ta, el('button',{class:'btn', style:'width:46px;height:46px;border-radius:50%;padding:0;flex:none;font-size:18px', text:'➤', 'aria-label':'Enviar', onclick:enviar})));
+  setTimeout(() => { window.scrollTo(0, document.body.scrollHeight); marcarLido(uid); }, 30);
+  return wrap;
+}
+function inboxView(){
+  const wrap = el('div');
+  wrap.append(el('h2',{text:'Mensagens'}));
+  const convs = [...((S.chat && S.chat.entries()) || [])].filter(([u]) => S.members.has(u)).map(([u, ms]) => ({u, ult:ms[ms.length-1]})).sort((a, b) => (b.ult.ts || 0) - (a.ult.ts || 0));
+  if (!convs.length) wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:'💬'}), 'Nenhuma conversa ainda. Os alunos podem te mandar mensagem pelo menu Mais.'));
+  for (const c of convs){ const n = naoLidas(c.u);
+    wrap.append(el('button',{class:'card pad row', style:'width:100%;text-align:left;gap:12px;align-items:center;margin-bottom:8px'+(n ? ';border-color:var(--acc)' : ''), onclick:() => abrirChat(c.u)},
+      avatar(c.u), el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:nick(c.u)}), el('div',{class:'mut', style:'font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', text:(c.ult.de === S.me ? 'Você: ' : '')+(c.ult.txt || '')})),
+      el('div',{style:'text-align:right'}, el('div',{class:'mut', style:'font-size:11px', text: dstr(new Date(c.ult.ts)) === today() ? hm(c.ult.ts) : fmtDate(dstr(new Date(c.ult.ts)))}),
+        n ? el('span',{style:'display:inline-block;margin-top:4px;min-width:20px;padding:2px 6px;border-radius:10px;background:var(--acc);color:#04121d;font-size:12px;font-weight:800;text-align:center', text:String(n)}) : null)));
+  }
+  wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:6px', text:'＋ Nova conversa', onclick:() => sheet('Mandar mensagem para…', el('div',{},
+    ...[...S.members.keys()].filter(u => u !== S.me).sort((a, b) => nick(a).localeCompare(nick(b))).map(u => el('div',{class:'pick', style:'cursor:pointer', onclick:() => { closeSheet(); abrirChat(u); }}, avatar(u, 'sm'), el('span',{text:nick(u)})))))}));
+  return wrap;
+}
+
+// ===================== ANAMNESE =====================
+// sessoes/<aluno>/anamnese/atual (o aluno preenche; só ele e o Léo veem)
+const PARQ = ['Algum médico já disse que você tem problema de coração e que só deve fazer atividade física com supervisão?',
+  'Você sente dor no peito quando faz atividade física?', 'No último mês, você sentiu dor no peito quando não estava fazendo atividade física?',
+  'Você perde o equilíbrio por tontura ou já perdeu a consciência?', 'Você tem algum problema nos ossos ou articulações que pode piorar com atividade física?',
+  'Você toma remédio para pressão arterial ou para o coração?', 'Existe alguma outra razão pela qual você não deveria fazer atividade física?'];
+function lerAnamnese(uid, cb){
+  S.db.doc('sessoes/'+uid+'/anamnese/atual').get().then(d => cb(d.exists ? d.data() : null)).catch(() => cb(null));
+}
+function anamneseView(){
+  const leo = S.isOwner && !S.prev, uid = leo ? S.anamUser : S.me, wrap = el('div');
+  wrap.append(el('button',{class:'link', text:'‹ Voltar', onclick:() => leo ? openFicha(uid) : go('home')}));
+  wrap.append(el('h2',{text: leo ? 'Anamnese de '+nick(uid) : 'Minha anamnese', style:'margin:8px 0 4px'}));
+  if (S.anamFor !== uid){ S.anamFor = uid; S.anam = undefined; lerAnamnese(uid, a => { if (S.anamFor === uid){ S.anam = a || {}; render(); } }); }
+  if (S.anam === undefined){ wrap.append(el('div',{class:'mut', text:'Carregando…'})); return wrap; }
+  const A = S.anamEd && S.anamEd.uid === uid ? S.anamEd.d : (S.anamEd = {uid, d:JSON.parse(JSON.stringify(S.anam || {}))}).d;
+  const so = leo; // Léo só lê
+  wrap.append(el('div',{class:'mut', style:'font-size:13px;margin-bottom:12px;line-height:1.45', text: A.ts ? 'Preenchida em '+fmtDate(dstr(new Date(A.ts)))+(leo ? '' : '. Pode atualizar quando quiser.') : (leo ? 'O aluno ainda não preencheu.' : 'Responda com calma: isso ajuda o Léo a montar um treino seguro e do jeito certo para você. Só você e o Léo veem.')}));
+  const chips = (k, ops, multi) => el('div',{class:'chips', style:'margin-bottom:6px'}, ...ops.map(o => { const on = multi ? (A[k] || []).includes(o) : A[k] === o;
+    return el('button',{class:'chip'+(on ? ' on' : ''), disabled:so && !on, text:o, onclick:() => { if (so) return; if (multi){ const s2 = new Set(A[k] || []); s2.has(o) ? s2.delete(o) : s2.add(o); A[k] = [...s2]; } else A[k] = on ? null : o; render(); }}); }));
+  const txt = (k, ph) => so ? el('div',{style:'white-space:pre-wrap;margin-bottom:8px', text:A[k] || '—'}) : el('textarea',{rows:2, style:'width:100%', placeholder:ph || '', value:A[k] || '', oninput: e => { A[k] = e.target.value; }});
+  const sec = t => el('div',{class:'nm', style:'margin:16px 0 6px', text:t});
+  wrap.append(el('div',{class:'card pad'},
+    sec('🎯 Objetivo'), chips('objetivos', ['Emagrecer','Ganhar massa muscular','Condicionamento','Saúde e qualidade de vida','Performance / esporte','Hyrox'], true), txt('objetivoTxt', 'Conte mais sobre o que você quer alcançar (opcional)'),
+    sec('🏋️ Experiência com treino'), chips('exp', ['Nunca treinei','Menos de 6 meses','6 meses a 2 anos','Mais de 2 anos']),
+    sec('📅 Quantos dias por semana pode treinar?'), chips('dias', ['2','3','4','5','6']),
+    sec('⏱️ Tempo por treino'), chips('tempo', ['30 min','45 min','1 hora','1h30 ou mais'])));
+  const pq = el('div',{class:'card pad', style:'margin-top:12px'}, el('div',{class:'nm', text:'❤️ Questionário de prontidão (PAR-Q)'}), el('div',{class:'mut', style:'font-size:12px;margin:4px 0 8px', text:'Responda sim ou não.'}));
+  A.parq = A.parq || [];
+  PARQ.forEach((q, i) => pq.append(el('div',{style:'padding:10px 0;border-top:1px solid var(--line)'}, el('div',{style:'font-size:14px;line-height:1.4;margin-bottom:6px', text:(i+1)+'. '+q}),
+    el('div',{class:'chips'}, ...['Não','Sim'].map(o => el('button',{class:'chip'+(A.parq[i] === o ? ' on' : ''), style: o === 'Sim' && A.parq[i] === 'Sim' ? 'background:#dc2626;border-color:#dc2626' : '', disabled:so && A.parq[i] !== o, text:o, onclick:() => { if (so) return; A.parq[i] = o; render(); }}))))));
+  wrap.append(pq);
+  wrap.append(el('div',{class:'card pad', style:'margin-top:12px'},
+    sec('🩹 Lesões, dores ou limitações'), txt('lesoes', 'Ex.: dor no joelho direito ao agachar, hérnia lombar…'),
+    sec('🏥 Cirurgias'), txt('cirurgias', 'Quais e quando (se tiver)'),
+    sec('💊 Doenças e remédios de uso contínuo'), txt('doencas', 'Ex.: pressão alta, diabetes, tireoide… e os remédios'),
+    sec('🚬 Fuma?'), chips('fuma', ['Não','Sim']),
+    sec('🍺 Bebida alcoólica'), chips('alcool', ['Não bebo','Às vezes','Toda semana']),
+    sec('😴 Quantas horas dorme por noite?'), chips('sono', ['Menos de 5','5 a 6','7 a 8','Mais de 8']),
+    sec('🥗 Como você avalia sua alimentação?'), chips('alim', ['Ruim','Regular','Boa','Muito boa']),
+    sec('🚫 Alergias ou restrições alimentares'), txt('restricoes', 'Ex.: lactose, glúten, vegetariano…'),
+    sec('📝 Algo mais que o Léo deveria saber?'), txt('obs', '')));
+  if (!so) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar anamnese', onclick: async () => {
+    if ((A.parq || []).filter(Boolean).length < PARQ.length) return toast('Responda as 7 perguntas do PAR-Q');
+    A.ts = Date.now(); const ok = await w(() => S.db.doc('sessoes/'+uid+'/anamnese/atual').set(A), 'Anamnese salva ✓ O Léo já pode ver.');
+    if (ok){ S.anam = JSON.parse(JSON.stringify(A)); S.temAnam = true; go('home'); } }}));
+  if (leo && (A.parq || []).includes('Sim')) wrap.prepend(el('div',{class:'card pad', style:'border-color:#dc2626;margin-bottom:10px'}, el('b',{text:'⚠️ Respondeu "Sim" em alguma pergunta do PAR-Q.'}), el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Vale pedir liberação médica antes de intensificar o treino.'})));
+  return wrap;
+}
+function abrirAnamnese(uid){ S.anamUser = uid; S.anamEd = null; S.anamFor = null; go('anamnese'); }
+
+// ===================== HÁBITOS DO DIA =====================
+// sessoes/<aluno>/habitos/<data> = {date, agua (ml), sono (h), passos}
+function metaAgua(){ const avs = S.myAvs || [], p = +((avs[avs.length-1] || {}).peso) || 0; return p ? Math.round(p * 35 / 250) * 250 : 2500; }
+function salvaHabito(patch){
+  const t = today(), H = S.hab && S.hab.date === t ? S.hab : {date:t};
+  Object.assign(H, patch); S.hab = H; render();
+  clearTimeout(S.habTm); S.habTm = setTimeout(() => S.db.doc('sessoes/'+S.me+'/habitos/'+t).set(S.hab).catch(e => toast('Não salvou: '+e.message)), 600);
+}
+function habitosCard(){
+  const t = today();
+  if ((!S.hab || S.hab.date !== t) && S.habLendo !== t){ S.habLendo = t; S.db.doc('sessoes/'+S.me+'/habitos/'+t).get().then(d => { S.hab = d.exists ? d.data() : {date:t}; schedule(); }).catch(() => {}); }
+  const H = (S.hab && S.hab.date === t) ? S.hab : {date:t}, meta = metaAgua(), ag = H.agua || 0, pct = Math.min(100, Math.round(ag / meta * 100));
+  const btn = (txt, fn) => el('button',{class:'chip', style:'padding:6px 12px', text:txt, onclick:fn});
+  return el('div',{class:'card pad', style:'margin-top:12px'},
+    el('div',{class:'row', style:'align-items:baseline'}, el('div',{class:'nm', style:'flex:1', text:'Hábitos de hoje'}), el('span',{class:'mut', style:'font-size:11px', text:'o Léo acompanha'})),
+    el('div',{style:'margin-top:10px'}, el('div',{class:'row', style:'align-items:baseline'}, el('span',{style:'flex:1', text:'💧 Água'}), el('b',{text:(ag/1000).toLocaleString('pt-BR',{maximumFractionDigits:2})+' / '+(meta/1000).toLocaleString('pt-BR',{maximumFractionDigits:2})+' L'})),
+      el('div',{class:'bar', style:'margin:6px 0 8px'}, el('i',{style:'width:'+pct+'%'+(pct >= 100 ? ';background:#22c55e' : '')})),
+      el('div',{class:'chips'}, btn('＋ 1 copo', () => salvaHabito({agua:ag + 250})), btn('＋ 500 ml', () => salvaHabito({agua:ag + 500})), ag ? btn('−', () => salvaHabito({agua:Math.max(0, ag - 250)})) : null)),
+    el('div',{style:'margin-top:12px'}, el('div',{style:'margin-bottom:6px', text:'😴 Quanto dormiu esta noite?'}),
+      el('div',{class:'chips'}, ...[5,6,7,8,9].map(h => el('button',{class:'chip'+(H.sono === h ? ' on' : ''), style:'padding:6px 12px', text:(h === 9 ? '9+' : h)+' h', onclick:() => salvaHabito({sono:h})})))),
+    el('div',{class:'row', style:'margin-top:12px;align-items:center;gap:10px'}, el('span',{style:'flex:1', text:'👟 Passos hoje'}),
+      el('input',{inputmode:'numeric', placeholder:'ex.: 8000', value:H.passos || '', style:'width:110px;text-align:right', onchange: e => salvaHabito({passos:parseInt(String(e.target.value).replace(/\D/g, ''), 10) || 0})})));
+}
+async function habitosResumo(uid){
+  try { const snap = await S.db.collection('sessoes/'+uid+'/habitos').get(); return snap.docs.map(d => d.data()); } catch(e){ return []; }
+}
+function habitosFichaCard(id){
+  if (S.habFor !== id){ S.habFor = id; S.habLista = null; habitosResumo(id).then(l => { if (S.habFor === id){ S.habLista = l; schedule(); } }); }
+  const ult = (S.habLista || []).filter(h => h.date >= addDays(today(), -6));
+  const med = k => { const v = ult.map(h => +h[k] || 0).filter(x => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const ag = med('agua'), so = med('sono'), pa = med('passos');
+  return el('div',{class:'card pad', style:'margin-top:12px'}, el('div',{class:'nm', text:'📅 Hábitos (últimos 7 dias)'}),
+    !S.habLista ? el('div',{class:'mut', style:'font-size:12px;margin-top:6px', text:'Carregando…'}) : !ult.length ? el('div',{class:'mut', style:'font-size:12px;margin-top:6px', text:'O aluno ainda não registrou hábitos esta semana.'}) :
+    el('div',{class:'row', style:'gap:8px;margin-top:10px'}, ...[['💧', ag ? (ag/1000).toLocaleString('pt-BR',{maximumFractionDigits:1})+' L' : '—', 'água/dia'], ['😴', so ? so.toLocaleString('pt-BR',{maximumFractionDigits:1})+' h' : '—', 'sono/noite'], ['👟', pa ? Math.round(pa).toLocaleString('pt-BR') : '—', 'passos/dia'], ['📝', String(ult.length), 'dias anotados']]
+      .map(([ic, v, n]) => el('div',{style:'flex:1;text-align:center;padding:8px 2px;border-radius:12px;background:var(--card2)'}, el('div',{style:'font-size:16px', text:ic}), el('div',{style:'font-weight:800', text:v}), el('div',{class:'mut', style:'font-size:10.5px', text:n})))));
+}
+
+// ===================== CONQUISTAS =====================
+function conquistas(uid){
+  const ks = S.checkins.filter(k => k.u === uid), ds = [...userDates(uid)].sort(), n = ds.length, best = bestStreak(uid);
+  const porMes = {}; for (const d of ds){ const m = d.slice(0, 7); porMes[m] = (porMes[m] || 0) + 1; }
+  const maxMes = Math.max(0, ...Object.values(porMes));
+  const hrs = ks.map(k => k.ts ? new Date(k.ts).getHours() : 12);
+  let fds = false; const set = new Set(ds); for (const d of ds){ const [y, m, dd] = d.split('-').map(Number), wd = new Date(y, m-1, dd).getDay(); if (wd === 6 && set.has(addDays(d, 1))){ fds = true; break; } }
+  let podio = false, campeao = false;
+  for (const c of allCh()) if (chStatus(c) === 'end' && inCh(c, uid)){ const st = standings(c), i = st.findIndex(r => r.id === uid); if (i >= 0 && st[i].pts > 0){ const pos = st.filter(r => r.pts > st[i].pts).length + 1; if (pos <= 3) podio = true; if (pos === 1) campeao = true; } }
+  const L = (id, ic, nome, desc, ok, prog) => ({id, ic, nome, desc, ok, prog});
+  return [
+    L('t1','🎯','Primeiro treino','Registrou o primeiro treino', n >= 1, n+'/1'),
+    L('t10','💪','10 treinos','10 dias treinados', n >= 10, Math.min(n,10)+'/10'),
+    L('t25','🏅','25 treinos','25 dias treinados', n >= 25, Math.min(n,25)+'/25'),
+    L('t50','🥈','50 treinos','50 dias treinados', n >= 50, Math.min(n,50)+'/50'),
+    L('t100','🥇','100 treinos','100 dias treinados', n >= 100, Math.min(n,100)+'/100'),
+    L('t200','💎','200 treinos','200 dias treinados', n >= 200, Math.min(n,200)+'/200'),
+    L('t365','👑','365 treinos','Um ano inteiro de treinos', n >= 365, Math.min(n,365)+'/365'),
+    L('s3','🔥','Pegando fogo','3 dias seguidos', best >= 3, Math.min(best,3)+'/3'),
+    L('s7','⚡','Semana perfeita','7 dias seguidos', best >= 7, Math.min(best,7)+'/7'),
+    L('s14','🚀','Imparável','14 dias seguidos', best >= 14, Math.min(best,14)+'/14'),
+    L('s30','🌋','Lenda','30 dias seguidos', best >= 30, Math.min(best,30)+'/30'),
+    L('m20','📅','Mês monstro','20 treinos no mesmo mês', maxMes >= 20, Math.min(maxMes,20)+'/20'),
+    L('cedo','🌅','Madrugador','Treino registrado antes das 6h', hrs.some(h => h < 6), ''),
+    L('noite','🌙','Coruja','Treino registrado depois das 22h', hrs.some(h => h >= 22), ''),
+    L('fds','🗓️','Fim de semana ativo','Treinou sábado e domingo seguidos', fds, ''),
+    L('pod','🏆','Pódio','Terminou um desafio entre os 3 primeiros', podio, ''),
+    L('camp','👑','Campeão','Venceu um desafio', campeao, '')];
+}
+function conquistasCard(uid){
+  const cs = conquistas(uid), ok = cs.filter(c => c.ok);
+  return el('div',{class:'card pad', style:'margin-top:12px;cursor:pointer', onclick:() => conquistasSheet(uid)},
+    el('div',{class:'row', style:'align-items:baseline'}, el('div',{class:'nm', style:'flex:1', text:'🏅 Conquistas'}), el('span',{class:'mut', style:'font-size:12px', text:ok.length+' de '+cs.length+' ›'})),
+    el('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px'}, ...(ok.length ? ok.slice(-8).reverse().map(c => el('div',{title:c.nome, style:'width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;background:radial-gradient(circle at 30% 30%,rgba(92,200,255,.35),rgba(31,159,227,.12));border:1px solid rgba(92,200,255,.4)', text:c.ic}))
+      : [el('div',{class:'mut', style:'font-size:13px', text:'Treine para desbloquear a primeira!'})])));
+}
+function conquistasSheet(uid){
+  const cs = conquistas(uid);
+  sheet('🏅 Conquistas'+(uid === S.me ? '' : ' de '+nick(uid).split(' ')[0]), el('div',{style:'display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px'},
+    ...cs.map(c => el('div',{style:'text-align:center;padding:12px 6px;border-radius:14px;background:var(--card2);'+(c.ok ? 'border:1px solid rgba(92,200,255,.45)' : 'opacity:.45;filter:grayscale(1)')},
+      el('div',{style:'font-size:30px', text:c.ok ? c.ic : '🔒'}), el('div',{style:'font-weight:700;font-size:12.5px;margin-top:4px', text:c.nome}),
+      el('div',{class:'mut', style:'font-size:10.5px;line-height:1.3;margin-top:2px', text:c.desc}), !c.ok && c.prog ? el('div',{style:'font-size:11px;margin-top:4px;color:var(--acc);font-weight:700', text:c.prog}) : null))));
+}
+// avisa quando o aluno desbloqueia uma conquista nova
+function checaConquistaNova(){
+  if (S.prev || !S.loaded.members || !S.checkins.length) return;
+  const k = 'tc-conq-'+S.me, cs = conquistas(S.me).filter(c => c.ok).map(c => c.id);
+  let vistos = null; try { vistos = JSON.parse(localStorage.getItem(k) || 'null'); } catch(e){}
+  try { localStorage.setItem(k, JSON.stringify(cs)); } catch(e){}
+  if (!vistos) return; // primeira vez: só guarda, sem festa
+  const novas = conquistas(S.me).filter(c => c.ok && !vistos.includes(c.id));
+  if (novas.length && !document.querySelector('.sheet-bg')) setTimeout(() => sheet('Nova conquista! 🎉', el('div',{class:'center', style:'gap:6px;padding:10px 0'},
+    ...novas.map(c => el('div',{class:'center', style:'gap:4px;margin-bottom:10px'}, el('div',{style:'font-size:64px;animation:pop .7s ease-out', text:c.ic}), el('h3',{text:c.nome, style:'margin:0'}), el('div',{class:'mut', text:c.desc}))),
+    el('button',{class:'btn', text:'Bora! 💪', onclick:closeSheet}))), 600);
+}
+
 // ---------- backup: baixa uma cópia de todos os dados do Club (só o Léo) ----------
 async function fazerBackup(){
   toast('Juntando os dados…');
@@ -1246,8 +1480,9 @@ function abrirMais(){
     it('🏆','Ranking', () => go('rank'), true),
     it('⚡','Desafios', () => go('chal')),
     it('👥', 'Grupos'+(convites ? ' ('+convites+')' : ''), () => go('grp'))];
-  if (leo) itens.push(it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('💾','Backup', () => fazerBackup()));
-  else itens.push(it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')));
+  const nl = S.chat ? totalNaoLidas() : 0;
+  if (leo) itens.push(it('💬','Mensagens'+(nl ? ' ('+nl+')' : ''), () => { S.chatWith = null; go('chat'); }, nl > 0), it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('💾','Backup', () => fazerBackup()));
+  else itens.push(it('💬','Falar com o Léo'+(nl ? ' ('+nl+')' : ''), () => go('chat'), nl > 0), it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')), it('📝','Anamnese', () => abrirAnamnese(S.me)));
   itens.push(it('👤','Perfil', () => go('me')));
   if (S.prev) itens.push(it('🚪','Sair do modo aluno', () => sairPreview()));
   sheet('Tudo no Club', el('div',{class:'mais-grid'}, ...itens));
@@ -1294,6 +1529,14 @@ function homeAluno(){
   // semana em bolinhas
   const LET = ['D','S','T','Q','Q','S','S'];
   wrap.append(el('div',{class:'semana'}, ...[6,5,4,3,2,1,0].map(i => { const d = addDays(t, -i); return el('div',{class:'sd'+(ds.has(d) ? ' on' : '')+(i === 0 ? ' hoje' : '')}, el('small',{text:LET[new Date(d+'T12:00:00').getDay()]}), el('i')); })));
+  // avisos: mensagem do Léo, anamnese
+  { const nl = S.chat ? naoLidas(S.me) : 0;
+    if (nl) wrap.append(el('button',{class:'card pad row', style:'width:100%;text-align:left;gap:10px;align-items:center;margin-top:12px;border-color:var(--acc)', onclick:() => go('chat')},
+      el('span',{style:'font-size:24px', text:'💬'}), el('div',{style:'flex:1'}, el('div',{class:'nm', text:nl === 1 ? 'Nova mensagem do Léo' : nl+' mensagens novas do Léo'}), el('div',{class:'mut', style:'font-size:12px', text:'Toque para ler'})))); }
+  if (!S.prev && S.temAnam === false) wrap.append(el('button',{class:'card pad row', style:'width:100%;text-align:left;gap:10px;align-items:center;margin-top:12px;border-color:rgba(255,210,74,.45)', onclick:() => abrirAnamnese(S.me)},
+    el('span',{style:'font-size:24px', text:'📝'}), el('div',{style:'flex:1'}, el('div',{class:'nm', text:'Preencha sua anamnese'}), el('div',{class:'mut', style:'font-size:12px', text:'Leva uns 3 minutos e ajuda o Léo a montar o treino certo para você.'}))));
+  if (!S.prev) wrap.append(habitosCard());
+  checaConquistaNova();
   // meu dia: refeições + treino
   const D = S.myDieta, refs = ((D && D.refeicoes) || []).filter(r => (r.itens || []).length).slice().sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99'));
   const agora = new Date().toTimeString().slice(0,5);
@@ -1360,6 +1603,9 @@ function painelView(){
   // um cartão por aluno, juntando os motivos
   const porAluno = new Map(); for (const x of lista){ const y = porAluno.get(x.id); if (y){ y.txt += ' · '+x.txt; } else porAluno.set(x.id, {...x}); }
   lista.length = 0; lista.push(...porAluno.values());
+  { const nl = S.chat ? totalNaoLidas() : 0;
+    if (nl) wrap.append(el('button',{class:'card pad row', style:'width:100%;text-align:left;gap:10px;align-items:center;margin-bottom:12px;border-color:var(--acc)', onclick:() => { S.chatWith = null; go('chat'); }},
+      el('span',{style:'font-size:22px', text:'💬'}), el('div',{style:'flex:1'}, el('div',{class:'nm', text:nl === 1 ? '1 mensagem nova' : nl+' mensagens novas'}), el('div',{class:'mut', style:'font-size:12px', text:'Toque para responder'})))); }
   { const d = diasSemBackup(); if (d == null || d >= 7) wrap.append(el('button',{class:'card pad row', style:'width:100%;text-align:left;gap:10px;align-items:center;margin-bottom:12px;border-color:rgba(255,210,74,.35)', onclick:fazerBackup},
       el('span',{style:'font-size:22px', text:'💾'}), el('div',{style:'flex:1'}, el('div',{class:'nm', text: d == null ? 'Faça o primeiro backup' : 'Último backup há '+d+' dias'}), el('div',{class:'mut', style:'font-size:12px', text:'Uma cópia de tudo (alunos, avaliações, treinos, dietas). Toque para baixar e guarde no Drive ou no e-mail.'})))); }
   wrap.append(el('div',{class:'sec-t'}, el('span',{text:'Precisa de você'}), el('button',{class:'link', style:'font-size:13px;margin-left:auto', text:'todos', onclick:() => go('area')})));
@@ -2987,6 +3233,10 @@ function fichaView(){
         el('div',{class:'mut', style:'font-size:11px', text:'adesão · '+n+' ('+a.feitas+'/'+a.total+')'})))) :
       el('div',{class:'mut', style:'font-size:12px;margin-top:8px', text: S.dLogs ? 'O aluno ainda não marcou refeições feitas.' : 'Carregando adesão…'}),
     el('button',{class:'btn sm', style:'width:100%;margin-top:10px', text:'Montar / editar plano alimentar', onclick:() => openDieta(id)})));
+  wrap.append(el('div',{class:'row', style:'gap:8px;margin-top:12px'},
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'💬 Mensagem'+(S.chat && naoLidas(id) ? ' ('+naoLidas(id)+')' : ''), onclick:() => abrirChat(id)}),
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'📝 Anamnese', onclick:() => abrirAnamnese(id)})));
+  wrap.append(habitosFichaCard(id));
   // avaliações
   const avs = S.fichaAvs;
   const ac = el('div',{class:'card pad'}, el('div',{class:'row'}, el('div',{class:'nm', text:'Avaliações publicadas'}), el('button',{class:'btn sm', style:'margin-left:auto', text:'📥 Colar do app', onclick:() => pasteAv(id)})));
@@ -3395,7 +3645,7 @@ function userView(id){
       el('div',{class:'stat'}, el('b',{text:'🔥'+streak(id)}), el('span',{text:'seguidos'})),
       el('div',{class:'stat'}, el('b',{text:bestStreak(id)}), el('span',{text:'recorde'})),
       el('div',{class:'stat'}, el('b',{text:days}), el('span',{text:'dias treinados'}))),
-    el('div',{class:'card pad'}, el('div',{class:'nm',text:'Últimos 7 dias'}), week));
+    el('div',{class:'card pad'}, el('div',{class:'nm',text:'Últimos 7 dias'}), week), conquistasCard(id));
   // challenges of this user
   const chs = allCh().filter(c => chStatus(c) !== 'up' && inCh(c, id)).sort((a,b) => b.end.localeCompare(a.end)).slice(0,4);
   if (chs.length){
