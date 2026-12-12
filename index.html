@@ -166,6 +166,10 @@
   .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
   input[type=checkbox],input[type=radio]{width:20px;height:20px;padding:0;flex:none;accent-color:var(--acc)}
   .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  .post .pw{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  .burst{position:absolute;left:50%;top:50%;width:110px;height:110px;margin:-55px 0 0 -55px;color:#fff;pointer-events:none;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45));animation:burst .85s ease-out forwards;z-index:3}
+  .burst svg{width:100%;height:100%;fill:#ff3b5c}
+  @keyframes burst{0%{transform:scale(.2);opacity:0}15%{transform:scale(1.15);opacity:1}30%{transform:scale(.95)}45%{transform:scale(1)}80%{opacity:1}100%{transform:scale(1.1) translateY(-20px);opacity:0}}
   .drop svg{width:44px;height:44px}
   .cm{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
   .cm .t{line-height:1.4;white-space:pre-wrap;word-break:break-word}
@@ -957,7 +961,18 @@ function postCard(k){
   const ov = el('div',{class:'ov', onclick:() => go('user', k.u)}, avatar(k.u,'sm'),
     el('div',{}, el('div',{class:'nm', text:nick(k.u)}), el('div',{style:'font-size:12px;opacity:.8', text:ago(k.ts) + ' · às '+hm(k.ts) + (k.date !== dstr(new Date(k.ts)) ? ' · treino de '+fmtDate(k.date) : '')})));
   const pw = el('div',{class:'pw'}, ph, ov);
-  ph.addEventListener('dblclick', () => { if (!iLike) toggleLike(k.id, false); });
+  // dois toques na foto curtem (como no Instagram), com o coração aparecendo no meio
+  let ultToque = 0;
+  pw.addEventListener('click', e => {
+    if (e.target.closest('.ov')) return;
+    const agora = Date.now();
+    if (agora - ultToque < 320){
+      ultToque = 0;
+      const b = el('div',{class:'burst'}); b.innerHTML = ICON.heartF; pw.append(b); setTimeout(() => b.remove(), 900);
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch(err){}
+      if (!(S.likes.get(k.id) || new Set()).has(S.me)) toggleLike(k.id, false);
+    } else ultToque = agora;
+  });
   const card = el('div',{class:'card post'}, pw,
     el('div',{class:'meta'}, el('span',{class:'badge acc'}, (k.tipo ? k.tipo+' · ' : '') + actLabel(k)),
       el('div',{class:'acts'}, likeBtn, cmBtn,
