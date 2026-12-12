@@ -38,6 +38,7 @@ troca('family=Archivo+Black&', 'family=Archivo+Black&family=Cormorant+Garamond:w
 # 3) logos
 troca('img/logo0.png', 'img/rv0.png')
 troca('img/logo1.png', 'img/rv1.png')
+troca('icons/icon-512.png', 'icons/rv-512.png')
 
 # 4) nomes (frases para o aluno)
 for a, b in [
