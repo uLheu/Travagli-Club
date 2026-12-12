@@ -7,7 +7,7 @@ mexer no index.html, rode
 
     python3 tools/gerar_rv.py
 
-e suba os dois arquivos juntos. O endereço rv-club.vercel.app mostra o rv.html
+e suba os dois arquivos juntos. O endereço rvclub.vercel.app mostra o rv.html
 (ver vercel.json).
 """
 import json, os, re, sys

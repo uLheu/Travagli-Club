@@ -1,7 +1,7 @@
 {
-  "rewrites": [
-    { "source": "/", "has": [{ "type": "host", "value": "rv(?<resto>.*)\\.vercel\\.app" }], "destination": "/rv.html" },
-    { "source": "/index.html", "has": [{ "type": "host", "value": "rv(?<resto>.*)\\.vercel\\.app" }], "destination": "/rv.html" },
-    { "source": "/manifest.json", "has": [{ "type": "host", "value": "rv(?<resto>.*)\\.vercel\\.app" }], "destination": "/manifest-rv.json" }
+  "routes": [
+    { "src": "/(index\\.html)?", "has": [{ "type": "host", "value": "rvclub.vercel.app" }], "dest": "/rv.html" },
+    { "src": "/manifest\\.json", "has": [{ "type": "host", "value": "rvclub.vercel.app" }], "dest": "/manifest-rv.json" },
+    { "handle": "filesystem" }
   ]
 }
