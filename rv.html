@@ -263,8 +263,8 @@ function aplicarZoom(z){ z = +z || 1; document.documentElement.style.zoom = z; d
 try { aplicarZoom(localStorage.getItem('tc-zoom')); } catch(e){}
 
 /* ===== Adaptador Supabase: imita a API que o app usava (claude.use) ===== */
-const SUPABASE_URL = 'https://COLOCAR-O-PROJETO-DA-ROBERTA.supabase.co';
-const SUPABASE_ANON_KEY = 'COLOCAR-A-CHAVE-PUBLICA-sb_publishable';
+const SUPABASE_URL = 'https://rnuhtmdkkygpoujpikdl.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_c2p_7R7M3z1-U7W1cnwa4A_zzNAYoIX';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
 const sessionReady = sb.auth.getSession().then(r => r.data.session);
 // usuário já logado neste aparelho (lido na hora, sem esperar a internet): permite abrir o app com os dados guardados
