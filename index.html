@@ -299,6 +299,7 @@ function watch(match, get, cb, onErr, key){
   return () => subs.delete(sub);
 }
 async function selectAll(build){
+  await sessionReady;
   const out = [], PAGE = 1000;
   for (let from = 0; ; from += PAGE){
     const { data, error } = await build().range(from, from + PAGE - 1);
@@ -317,6 +318,7 @@ class Col {
   doc(id){ return new Ref(this.path + '/' + (id || newId())); }
   async add(data){ const r = this.doc(); await r.set(data); return r; }
   async rows(){
+    await sessionReady; // sem isso, ao abrir o app pelo cache a leitura saía vazia (antes do login carregar)
     let rows = await selectAll(() => sb.from('docs').select('path,data').like('path', this.path + '/%').not('path', 'like', this.path + '/%/%').order('path'));
     rows = rows.filter(r => !r.path.slice(this.path.length + 1).includes('/'));
     const f = this.o.field;
@@ -331,11 +333,13 @@ class Col {
 class Ref {
   constructor(path){ this.path = path; this.id = path.split('/').pop(); }
   async get(){
+    await sessionReady; // idem: espera o login antes de ler
     const { data, error } = await sb.from('docs').select('data').eq('path', this.path).maybeSingle();
     if (error) throw error;
     return { id: this.id, exists: !!data, data: () => (data ? data.data : undefined) };
   }
   async set(d){
+    await sessionReady;
     const { error } = await sb.from('docs').upsert({ path: this.path, data: d });
     if (error) throw error;
   }
@@ -345,10 +349,11 @@ class Ref {
     await this.set({ ...cur.data(), ...patch });
   }
   async delete(){
+    await sessionReady;
     const { error } = await sb.from('docs').delete().eq('path', this.path);
     if (error) throw error;
   }
-  async raw(){ const { data, error } = await sb.from('docs').select('data').eq('path', this.path).maybeSingle(); if (error) throw error; return data ? data.data : null; }
+  async raw(){ await sessionReady; const { data, error } = await sb.from('docs').select('data').eq('path', this.path).maybeSingle(); if (error) throw error; return data ? data.data : null; }
   onSnapshot(cb, onErr){ const p0 = this.path, id = this.id; return watch(p => p === p0, () => this.raw(), d => cb({ id, exists: d != null, data: () => (d == null ? undefined : d) }), onErr, 'd:'+p0); }
 }
 
@@ -356,6 +361,7 @@ const DB = { collection: p => new Col(p), doc: p => new Ref(p) };
 
 async function currentUser(){ const s = await sessionReady; return s && s.user; }
 async function isOwnerId(id){
+  await sessionReady;
   const { data } = await sb.from('docs').select('data').eq('path', 'config/owner').maybeSingle();
   return !!(data && data.data && data.data.uid === id);
 }
@@ -1327,10 +1333,13 @@ function anamneseView(){
   if (S.anam === undefined){ wrap.append(el('div',{class:'mut', text:'Carregando…'})); return wrap; }
   const A = S.anamEd && S.anamEd.uid === uid ? S.anamEd.d : (S.anamEd = {uid, d:JSON.parse(JSON.stringify(S.anam || {}))}).d;
   const so = leo; // Léo só lê
-  wrap.append(el('div',{class:'mut', style:'font-size:13px;margin-bottom:12px;line-height:1.45', text: A.ts ? 'Preenchida em '+fmtDate(dstr(new Date(A.ts)))+(leo ? '' : '. Pode atualizar quando quiser.') : (leo ? 'O aluno ainda não preencheu.' : 'Responda com calma: isso ajuda o Léo a montar um treino seguro e do jeito certo para você. Só você e o Léo veem.')}));
+  // salva sozinho enquanto o aluno preenche (rascunho), para não perder se sair do app
+  const autoSalva = () => { if (so || S.prev) return; clearTimeout(S.anamTm); S.anamTm = setTimeout(guardaAnamRasc, 700); };
+  S.anamAuto = autoSalva;
+  wrap.append(el('div',{class:'mut', style:'font-size:13px;margin-bottom:12px;line-height:1.45', text: A.ts ? 'Preenchida em '+fmtDate(dstr(new Date(A.ts)))+(leo ? '' : '. Pode atualizar quando quiser.') : (leo ? (A.rascunho ? 'O aluno está preenchendo (ainda não terminou).' : 'O aluno ainda não preencheu.') : 'Responda com calma: isso ajuda o Léo a montar um treino seguro e do jeito certo para você. Só você e o Léo veem.')}));
   const chips = (k, ops, multi) => el('div',{class:'chips', style:'margin-bottom:6px'}, ...ops.map(o => { const on = multi ? (A[k] || []).includes(o) : A[k] === o;
-    return el('button',{class:'chip'+(on ? ' on' : ''), disabled:so && !on, text:o, onclick:() => { if (so) return; if (multi){ const s2 = new Set(A[k] || []); s2.has(o) ? s2.delete(o) : s2.add(o); A[k] = [...s2]; } else A[k] = on ? null : o; render(); }}); }));
-  const txt = (k, ph) => so ? el('div',{style:'white-space:pre-wrap;margin-bottom:8px', text:A[k] || '—'}) : el('textarea',{rows:2, style:'width:100%', placeholder:ph || '', value:A[k] || '', oninput: e => { A[k] = e.target.value; }});
+    return el('button',{class:'chip'+(on ? ' on' : ''), disabled:so && !on, text:o, onclick:() => { if (so) return; if (multi){ const s2 = new Set(A[k] || []); s2.has(o) ? s2.delete(o) : s2.add(o); A[k] = [...s2]; } else A[k] = on ? null : o; autoSalva(); render(); }}); }));
+  const txt = (k, ph) => so ? el('div',{style:'white-space:pre-wrap;margin-bottom:8px', text:A[k] || '—'}) : el('textarea',{rows:2, style:'width:100%', placeholder:ph || '', value:A[k] || '', oninput: e => { A[k] = e.target.value; autoSalva(); }});
   const sec = t => el('div',{class:'nm', style:'margin:16px 0 6px', text:t});
   wrap.append(el('div',{class:'card pad'},
     sec('🎯 Objetivo'), chips('objetivos', ['Emagrecer','Ganhar massa muscular','Condicionamento','Saúde e qualidade de vida','Performance / esporte','Hyrox'], true), txt('objetivoTxt', 'Conte mais sobre o que você quer alcançar (opcional)'),
@@ -1340,7 +1349,7 @@ function anamneseView(){
   const pq = el('div',{class:'card pad', style:'margin-top:12px'}, el('div',{class:'nm', text:'❤️ Questionário de prontidão (PAR-Q)'}), el('div',{class:'mut', style:'font-size:12px;margin:4px 0 8px', text:'Responda sim ou não.'}));
   A.parq = A.parq || [];
   PARQ.forEach((q, i) => pq.append(el('div',{style:'padding:10px 0;border-top:1px solid var(--line)'}, el('div',{style:'font-size:14px;line-height:1.4;margin-bottom:6px', text:(i+1)+'. '+q}),
-    el('div',{class:'chips'}, ...['Não','Sim'].map(o => el('button',{class:'chip'+(A.parq[i] === o ? ' on' : ''), style: o === 'Sim' && A.parq[i] === 'Sim' ? 'background:#dc2626;border-color:#dc2626' : '', disabled:so && A.parq[i] !== o, text:o, onclick:() => { if (so) return; A.parq[i] = o; render(); }}))))));
+    el('div',{class:'chips'}, ...['Não','Sim'].map(o => el('button',{class:'chip'+(A.parq[i] === o ? ' on' : ''), style: o === 'Sim' && A.parq[i] === 'Sim' ? 'background:#dc2626;border-color:#dc2626' : '', disabled:so && A.parq[i] !== o, text:o, onclick:() => { if (so) return; A.parq[i] = o; autoSalva(); render(); }}))))));
   wrap.append(pq);
   wrap.append(el('div',{class:'card pad', style:'margin-top:12px'},
     sec('🩹 Lesões, dores ou limitações'), txt('lesoes', 'Ex.: dor no joelho direito ao agachar, hérnia lombar…'),
@@ -1354,11 +1363,21 @@ function anamneseView(){
     sec('📝 Algo mais que o Léo deveria saber?'), txt('obs', '')));
   if (!so) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar anamnese', onclick: async () => {
     if ((A.parq || []).filter(Boolean).length < PARQ.length) return toast('Responda as 7 perguntas do PAR-Q');
-    A.ts = Date.now(); const ok = await w(() => S.db.doc('sessoes/'+uid+'/anamnese/atual').set(A), 'Anamnese salva ✓ O Léo já pode ver.');
+    clearTimeout(S.anamTm); S.anamTm = 0; A.ts = Date.now(); delete A.rascunho; const ok = await w(() => S.db.doc('sessoes/'+uid+'/anamnese/atual').set(A), 'Anamnese salva ✓ O Léo já pode ver.');
     if (ok){ S.anam = JSON.parse(JSON.stringify(A)); S.temAnam = true; go('home'); } }}));
   if (leo && (A.parq || []).includes('Sim')) wrap.prepend(el('div',{class:'card pad', style:'border-color:#dc2626;margin-bottom:10px'}, el('b',{text:'⚠️ Respondeu "Sim" em alguma pergunta do PAR-Q.'}), el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:'Vale pedir liberação médica antes de intensificar o treino.'})));
   return wrap;
 }
+function guardaAnamRasc(){
+  clearTimeout(S.anamTm); S.anamTm = 0;
+  const E = S.anamEd; if (!E || E.uid !== S.me || S.prev) return;
+  const d = {...E.d}; if (!d.ts) d.rascunho = true;
+  S.anam = JSON.parse(JSON.stringify(d));
+  S.db.doc('sessoes/'+S.me+'/anamnese/atual').set(d).catch(() => {});
+}
+// ao sair do app (ou trocar de app) grava na hora o que estiver pendente
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.anamTm) guardaAnamRasc(); });
+window.addEventListener('pagehide', () => { if (S.anamTm) guardaAnamRasc(); });
 function abrirAnamnese(uid){ S.anamUser = uid; S.anamEd = null; S.anamFor = null; go('anamnese'); }
 
 // ===================== HÁBITOS DO DIA =====================
@@ -1367,7 +1386,7 @@ function metaAgua(){ const avs = S.myAvs || [], p = +((avs[avs.length-1] || {}).
 function salvaHabito(patch){
   const t = today(), H = S.hab && S.hab.date === t ? S.hab : {date:t};
   Object.assign(H, patch); S.hab = H; render();
-  clearTimeout(S.habTm); S.habTm = setTimeout(() => S.db.doc('sessoes/'+S.me+'/habitos/'+t).set(S.hab).catch(e => toast('Não salvou: '+e.message)), 600);
+  S.db.doc('sessoes/'+S.me+'/habitos/'+t).set({...S.hab}).catch(e => toast('Não salvou: '+e.message));
 }
 function habitosCard(){
   const t = today();
