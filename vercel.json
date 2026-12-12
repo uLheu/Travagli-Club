@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "host", "value": "rv-club.vercel.app" }], "destination": "/rv.html" },
+    { "source": "/index.html", "has": [{ "type": "host", "value": "rv-club.vercel.app" }], "destination": "/rv.html" },
+    { "source": "/manifest.json", "has": [{ "type": "host", "value": "rv-club.vercel.app" }], "destination": "/manifest-rv.json" }
+  ]
+}
