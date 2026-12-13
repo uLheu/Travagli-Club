@@ -416,6 +416,28 @@ const TR_PRESET = {
   inf: [{ex:'mob-tornozelo-parede', reps:10}, {ex:'mob-quadril-90-90', reps:10}, {ex:'mob-gluteo-figura4'}]
 };
 const trSemAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+// busca aproximada de exercício: "bulgaro smith" acha "Búlgaro no Smith"; aceita ordem trocada, plural e 1 letra errada
+const BUSCA_FORA = new Set(['de','do','da','dos','das','no','na','nos','nas','com','em','e','a','o','ao','para','pra','p']);
+const buscaNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const buscaSing = w => w.length > 4 && w.endsWith('s') ? w.slice(0,-1) : w;
+function buscaQuase(a, b){ if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length){ if (a[i] === b[j]){ i++; j++; continue; } if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return d + (a.length - i) + (b.length - j) <= 1; }
+function buscaNota(nome, q){
+  const tq = buscaNorm(q).split(' ').filter(t => t && !BUSCA_FORA.has(t)).map(buscaSing); if (!tq.length) return 0;
+  const n = buscaNorm(nome), ws = n.split(' ').map(buscaSing); let pts = 0, falta = 0;
+  for (const t of tq){
+    if (ws.some(w => w === t)) pts += 3;
+    else if (ws.some(w => w.startsWith(t))) pts += 2;
+    else if (t.length >= 3 && n.replace(/ /g,'').includes(t)) pts += 1.5;
+    else if (t.length >= 4 && ws.some(w => buscaQuase(w.slice(0, t.length + 1), t) || buscaQuase(w, t))) pts += 1;
+    else falta++;
+  }
+  if (falta === tq.length) return null;
+  return pts + (n.startsWith(tq[0]) ? 1 : 0) - n.length / 200 - falta * 100;
+}
+const buscaFiltra = (lista, q, nomeDe) => lista.map(e => [e, buscaNota(nomeDe(e), q)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]).map(x => x[0]);
 const trEx = id => TR_EX_SEED.find(e => e[0] === id);
 const trNome = id => (trEx(id) || [id, id])[1];
 const trGrupo = id => (trEx(id) || [0,0,'Outro'])[2];
@@ -625,7 +647,7 @@ function trPicker(b, bloco){
   const desenha = () => {
     chips.replaceChildren(...grupos.map(g => el('button',{class:'chip'+(g === TR.g ? ' on' : ''), text:g, onclick:() => { TR.g = g; desenha(); }})));
     const q = trSemAc(TR.q);
-    const res = TR_EX_SEED.filter(e => !['hip-thrust','hip-thrust-unilateral'].includes(e[0])).filter(e => q ? trSemAc(e[1]).includes(q) : (TR.g === 'Todos' || e[2] === TR.g)); // buscando, procura em todos os grupos
+    const res0 = TR_EX_SEED.filter(e => !['hip-thrust','hip-thrust-unilateral'].includes(e[0])).filter(e => q || TR.g === 'Todos' || e[2] === TR.g); const res = q ? buscaFiltra(res0, q, e => e[1]) : res0; // buscando, procura em todos os grupos
     lista.replaceChildren(...res.slice(0, 120).map(e => el('div',{class:'pick', style:'cursor:pointer', onclick:() => {
       b.itens.push(trItem(e[0], bloco)); trOrdena(b); trSalvar(); trFechaSheet(); trRender(); toast(e[1]+' adicionado');
     }}, el('div',{style:'flex:1'}, el('div',{text:e[1]}), el('div',{class:'mut', text:e[2]})), el('span',{class:'badge acc', text:'＋'}))));

@@ -4800,6 +4800,28 @@ let _exCache = null, _exFonte = null, _exMapa = null;
 function normAv(a){ const p = +a.peso, g = +a.pg;
   if (p > 0 && g > 0){ if (a.kgG == null || a.kgG === '') a.kgG = Math.round(p * g) / 100; if (a.kgM == null || a.kgM === '') a.kgM = Math.round((p - p*g/100) * 100) / 100; }
   return a; }
+// busca aproximada de exercício: "bulgaro smith" acha "Búlgaro no Smith"; aceita ordem trocada, plural e 1 letra errada
+const BUSCA_FORA = new Set(['de','do','da','dos','das','no','na','nos','nas','com','em','e','a','o','ao','para','pra','p']);
+const buscaNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const buscaSing = w => w.length > 4 && w.endsWith('s') ? w.slice(0,-1) : w;
+function buscaQuase(a, b){ if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length){ if (a[i] === b[j]){ i++; j++; continue; } if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return d + (a.length - i) + (b.length - j) <= 1; }
+function buscaNota(nome, q){
+  const tq = buscaNorm(q).split(' ').filter(t => t && !BUSCA_FORA.has(t)).map(buscaSing); if (!tq.length) return 0;
+  const n = buscaNorm(nome), ws = n.split(' ').map(buscaSing); let pts = 0, falta = 0;
+  for (const t of tq){
+    if (ws.some(w => w === t)) pts += 3;
+    else if (ws.some(w => w.startsWith(t))) pts += 2;
+    else if (t.length >= 3 && n.replace(/ /g,'').includes(t)) pts += 1.5;
+    else if (t.length >= 4 && ws.some(w => buscaQuase(w.slice(0, t.length + 1), t) || buscaQuase(w, t))) pts += 1;
+    else falta++;
+  }
+  if (falta === tq.length) return null;
+  return pts + (n.startsWith(tq[0]) ? 1 : 0) - n.length / 200 - falta * 100;
+}
+const buscaFiltra = (lista, q, nomeDe) => lista.map(e => [e, buscaNota(nomeDe(e), q)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]).map(x => x[0]);
 const exAll = () => { if (_exFonte !== S.exCustom || !_exCache){ _exFonte = S.exCustom; _exCache = [...EX_SEED, ...(S.exCustom || []).map(c => [c.id, c.nome, c.grupo || 'Outro'])]; _exMapa = new Map(_exCache.map(e => [e[0], e])); } return _exCache; };
 // saíram da lista de escolha, mas continuam com nome nos treinos antigos
 const EX_OCULTOS = new Set(['hip-thrust','hip-thrust-unilateral']);
@@ -5331,7 +5353,8 @@ function pickerView(){
     const q = (S.pickQ || '').trim();
     const termo = q.toLowerCase();
     const curG = S.pickG || 'Todos';
-    const arr = exEscolha().filter(e => (curG === 'Todos' || e[2] === curG) && (!termo || semAcento(e[1]).includes(semAcento(termo))));
+    const base = exEscolha().filter(e => curG === 'Todos' || e[2] === curG);
+    const arr = termo ? buscaFiltra(base, termo, e => e[1]) : base;
     res.replaceChildren(
       ...arr.slice(0, 100).map(e => el('button',{class:'pick-item', onclick:() => addEx(e[0])},
         el('span',{class:'dot'}), el('span',{text:e[1], style:'flex:1;min-width:0'}), el('span',{class:'grp', text:e[2]}),
