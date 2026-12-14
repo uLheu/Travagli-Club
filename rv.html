@@ -386,10 +386,6 @@ function showLogin(){
   box.innerHTML = '<div style="max-width:340px;width:100%;text-align:center">'
     + '<img src="icons/rv-512.png" alt="" style="width:110px;height:110px;border-radius:24px">'
     + '<h2 style="font-family:\'Barlow Condensed\',sans-serif;font-size:28px;margin:16px 0 6px">Entrar no RV Club</h2>'
-    + '<div id="lgTabs" style="display:flex;gap:6px;margin:14px 0 4px;background:#151310;border:1px solid #2c2720;border-radius:12px;padding:4px">'
-    +   '<button id="lgTabS" style="flex:1;padding:10px;border:0;border-radius:9px;font-weight:700;font-size:14px">Com senha</button>'
-    +   '<button id="lgTabC" style="flex:1;padding:10px;border:0;border-radius:9px;font-weight:700;font-size:14px">Com código</button>'
-    + '</div>'
     + '<p id="lgInfo" style="color:#9a8f80;font-size:14px;line-height:1.5;margin:10px 0 0"></p>'
     + '<input id="lgEmail" type="email" autocomplete="email" placeholder="seu@email.com" style="' + inp + '">'
     + '<div id="lgSenhaWrap">'
@@ -399,9 +395,10 @@ function showLogin(){
     +   '<button id="lgEsqueci" type="button" style="background:none;border:0;color:#ecd3a3;font-size:14px;margin-top:12px;padding:6px">Primeira vez ou esqueceu a senha?</button>'
     + '</div>'
     + '<div id="lgCodigoWrap" style="display:none">'
-    +   '<button id="lgBtn" style="' + btn + '">Receber código</button>'
+    +   '<button id="lgBtn" style="' + btn + '">Enviar código</button>'
     +   '<input id="lgCode" inputmode="numeric" autocomplete="one-time-code" placeholder="código de 6 números" style="' + inp + ';text-align:center;font-size:18px">'
-    +   '<button id="lgVerify" style="' + btn + '">Entrar</button>'
+    +   '<button id="lgVerify" style="' + btn + '">Confirmar código</button>'
+    +   '<button id="lgVolta" type="button" style="background:none;border:0;color:#9a8f80;font-size:14px;margin-top:12px;padding:6px">← Voltar para entrar com senha</button>'
     + '</div>'
     + '<p id="lgMsg" style="font-size:14px;color:#9a8f80;min-height:20px"></p></div>';
   document.body.appendChild(box);
@@ -411,14 +408,11 @@ function showLogin(){
     const s = m === 'senha';
     $('lgSenhaWrap').style.display = s ? 'block' : 'none';
     $('lgCodigoWrap').style.display = s ? 'none' : 'block';
-    $('lgTabS').style.cssText += s ? ';background:#d4b37f;color:#fff' : ';background:transparent;color:#9a8f80';
-    $('lgTabC').style.cssText += s ? ';background:transparent;color:#9a8f80' : ';background:#d4b37f;color:#fff';
-    $('lgInfo').textContent = s ? 'Entre com seu e-mail e a senha que você criou.' : 'Digite o e-mail que a Roberta usou para te convidar. Vamos mandar um código de 6 números. Depois você pode criar uma senha.';
+    $('lgInfo').textContent = s ? 'Entre com seu e-mail e sua senha.' : 'Primeira vez ou esqueceu a senha? Digite o e-mail que a Roberta usou para te convidar. Vamos mandar um código de 6 números para confirmar que é você, e em seguida você cria sua senha.';
     $('lgMsg').textContent = '';
   };
   modo('senha');
-  $('lgTabS').onclick = () => modo('senha');
-  $('lgTabC').onclick = () => modo('codigo');
+  $('lgVolta').onclick = () => modo('senha');
   $('lgEsqueci').onclick = () => modo('codigo');
   $('lgVer').onclick = () => { const i = $('lgSenha'); i.type = i.type === 'password' ? 'text' : 'password'; $('lgVer').textContent = i.type === 'password' ? 'ver' : 'ocultar'; };
   const guardaEmail = email => { try { localStorage.setItem('tc-email', email); } catch(e){} };
@@ -428,7 +422,7 @@ function showLogin(){
     $('lgEntrar').disabled = true; $('lgMsg').textContent = 'Entrando…';
     const { error } = await sb.auth.signInWithPassword({ email, password });
     $('lgEntrar').disabled = false;
-    if (error){ $('lgMsg').textContent = /invalid/i.test(error.message || '') ? 'E-mail ou senha incorretos. Se ainda não criou senha, entre com código.' : 'Erro: ' + (error.message || 'desconhecido'); return; }
+    if (error){ $('lgMsg').textContent = /invalid/i.test(error.message || '') ? 'E-mail ou senha incorretos. Se é sua primeira vez ou esqueceu a senha, toque no link abaixo.' : 'Erro: ' + (error.message || 'desconhecido'); return; }
     guardaEmail(email); location.reload();
   };
   $('lgEntrar').onclick = entrar;
@@ -437,7 +431,7 @@ function showLogin(){
     const email = $('lgEmail').value.trim();
     if (!email) return;
     const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-    if (error){ $('lgMsg').textContent = 'Erro: ' + (error.message || error.code || 'desconhecido'); return; }
+    if (error){ $('lgMsg').textContent = /signups? not allowed|not found|user/i.test(error.message || '') ? 'Esse e-mail ainda não foi convidado. Fale com a Roberta.' : 'Erro: ' + (error.message || error.code || 'desconhecido'); return; }
     $('lgMsg').textContent = 'Código enviado! Confira seu e-mail (e o spam).';
   };
   $('lgVerify').onclick = async () => {
@@ -446,17 +440,17 @@ function showLogin(){
     const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
     if (error){ $('lgMsg').textContent = 'Código inválido ou expirado. Peça outro.'; return; }
     guardaEmail(email);
-    // já entrou: oferece criar uma senha para as próximas vezes
+    // e-mail confirmado: agora cria a senha (obrigatório)
     box.firstChild.innerHTML = '<h2 style="font-family:\'Barlow Condensed\',sans-serif;font-size:26px;margin:0 0 6px">Crie sua senha</h2>'
-      + '<p style="color:#9a8f80;font-size:14px;line-height:1.5">Assim, da próxima vez você entra direto, sem esperar código.</p>'
+      + '<p style="color:#9a8f80;font-size:14px;line-height:1.5">E-mail confirmado ✓ Agora crie a senha que você vai usar para entrar.</p>'
       + '<input id="lgNova" type="password" autocomplete="new-password" placeholder="nova senha (mínimo 6)" style="' + inp + '">'
+      + '<input id="lgNova2" type="password" autocomplete="new-password" placeholder="repita a senha" style="' + inp + '">'
       + '<button id="lgSalvar" style="' + btn + '">Salvar senha e entrar</button>'
-      + '<button id="lgPular" style="background:none;border:0;color:#9a8f80;font-size:14px;margin-top:12px;padding:6px">Agora não</button>'
       + '<p id="lgMsg2" style="font-size:14px;color:#9a8f80;min-height:20px"></p>';
-    $('lgPular').onclick = () => location.reload();
     $('lgSalvar').onclick = async () => {
       const password = $('lgNova').value;
       if (password.length < 6){ $('lgMsg2').textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+      if (password !== $('lgNova2').value){ $('lgMsg2').textContent = 'As duas senhas estão diferentes.'; return; }
       const { error } = await sb.auth.updateUser({ password });
       if (error){ $('lgMsg2').textContent = 'Não consegui salvar: ' + (error.message || ''); return; }
       location.reload();
