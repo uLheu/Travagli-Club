@@ -385,22 +385,58 @@ function showLogin(){
   box.innerHTML = '<div style="max-width:340px;width:100%;text-align:center">'
     + '<img src="icons/icon-512.png" alt="" style="width:110px;height:110px;border-radius:24px">'
     + '<h2 style="font-family:\'Barlow Condensed\',sans-serif;font-size:28px;margin:16px 0 6px">Entrar no Travagli Club</h2>'
-    + '<p style="color:#7f8ca0;font-size:14px;line-height:1.5">Digite o e-mail que o Léo usou para te convidar. Vamos mandar um código de 6 números.</p>'
+    + '<div id="lgTabs" style="display:flex;gap:6px;margin:14px 0 4px;background:#0d1219;border:1px solid #1f2a38;border-radius:12px;padding:4px">'
+    +   '<button id="lgTabS" style="flex:1;padding:10px;border:0;border-radius:9px;font-weight:700;font-size:14px">Com senha</button>'
+    +   '<button id="lgTabC" style="flex:1;padding:10px;border:0;border-radius:9px;font-weight:700;font-size:14px">Com código</button>'
+    + '</div>'
+    + '<p id="lgInfo" style="color:#7f8ca0;font-size:14px;line-height:1.5;margin:10px 0 0"></p>'
     + '<input id="lgEmail" type="email" autocomplete="email" placeholder="seu@email.com" style="' + inp + '">'
-    + '<button id="lgBtn" style="' + btn + '">Receber código</button>'
-    + '<div id="lgCodeWrap" style="display:block">'
-    +   '<input id="lgCode" inputmode="numeric" autocomplete="one-time-code" placeholder="código de 6 números" style="' + inp + ';text-align:center;font-size:18px;font-family:Inter,system-ui,sans-serif;letter-spacing:0">'
+    + '<div id="lgSenhaWrap">'
+    +   '<div style="position:relative"><input id="lgSenha" type="password" autocomplete="current-password" placeholder="sua senha" style="' + inp + ';padding-right:64px">'
+    +   '<button id="lgVer" type="button" style="position:absolute;right:8px;top:20px;background:none;border:0;color:#7f8ca0;font-size:13px;font-weight:600;padding:8px">ver</button></div>'
+    +   '<button id="lgEntrar" style="' + btn + '">Entrar</button>'
+    +   '<button id="lgEsqueci" type="button" style="background:none;border:0;color:#5cc4ff;font-size:14px;margin-top:12px;padding:6px">Primeira vez ou esqueceu a senha?</button>'
+    + '</div>'
+    + '<div id="lgCodigoWrap" style="display:none">'
+    +   '<button id="lgBtn" style="' + btn + '">Receber código</button>'
+    +   '<input id="lgCode" inputmode="numeric" autocomplete="one-time-code" placeholder="código de 6 números" style="' + inp + ';text-align:center;font-size:18px">'
     +   '<button id="lgVerify" style="' + btn + '">Entrar</button>'
     + '</div>'
     + '<p id="lgMsg" style="font-size:14px;color:#7f8ca0;min-height:20px"></p></div>';
   document.body.appendChild(box);
   const $ = id => box.querySelector('#' + id);
+  try { const e = localStorage.getItem('tc-email'); if (e) $('lgEmail').value = e; } catch(e){}
+  const modo = m => {
+    const s = m === 'senha';
+    $('lgSenhaWrap').style.display = s ? 'block' : 'none';
+    $('lgCodigoWrap').style.display = s ? 'none' : 'block';
+    $('lgTabS').style.cssText += s ? ';background:#1f9fe3;color:#fff' : ';background:transparent;color:#7f8ca0';
+    $('lgTabC').style.cssText += s ? ';background:transparent;color:#7f8ca0' : ';background:#1f9fe3;color:#fff';
+    $('lgInfo').textContent = s ? 'Entre com seu e-mail e a senha que você criou.' : 'Digite o e-mail que o Léo usou para te convidar. Vamos mandar um código de 6 números. Depois você pode criar uma senha.';
+    $('lgMsg').textContent = '';
+  };
+  modo('senha');
+  $('lgTabS').onclick = () => modo('senha');
+  $('lgTabC').onclick = () => modo('codigo');
+  $('lgEsqueci').onclick = () => modo('codigo');
+  $('lgVer').onclick = () => { const i = $('lgSenha'); i.type = i.type === 'password' ? 'text' : 'password'; $('lgVer').textContent = i.type === 'password' ? 'ver' : 'ocultar'; };
+  const guardaEmail = email => { try { localStorage.setItem('tc-email', email); } catch(e){} };
+  const entrar = async () => {
+    const email = $('lgEmail').value.trim(), password = $('lgSenha').value;
+    if (!email || !password){ $('lgMsg').textContent = 'Preencha o e-mail e a senha.'; return; }
+    $('lgEntrar').disabled = true; $('lgMsg').textContent = 'Entrando…';
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    $('lgEntrar').disabled = false;
+    if (error){ $('lgMsg').textContent = /invalid/i.test(error.message || '') ? 'E-mail ou senha incorretos. Se ainda não criou senha, entre com código.' : 'Erro: ' + (error.message || 'desconhecido'); return; }
+    guardaEmail(email); location.reload();
+  };
+  $('lgEntrar').onclick = entrar;
+  $('lgSenha').onkeydown = e => { if (e.key === 'Enter') entrar(); };
   $('lgBtn').onclick = async () => {
     const email = $('lgEmail').value.trim();
     if (!email) return;
     const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     if (error){ $('lgMsg').textContent = 'Erro: ' + (error.message || error.code || 'desconhecido'); return; }
-    $('lgCodeWrap').style.display = 'block';
     $('lgMsg').textContent = 'Código enviado! Confira seu e-mail (e o spam).';
   };
   $('lgVerify').onclick = async () => {
@@ -408,7 +444,22 @@ function showLogin(){
     const token = $('lgCode').value.trim();
     const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
     if (error){ $('lgMsg').textContent = 'Código inválido ou expirado. Peça outro.'; return; }
-    location.reload();
+    guardaEmail(email);
+    // já entrou: oferece criar uma senha para as próximas vezes
+    box.firstChild.innerHTML = '<h2 style="font-family:\'Barlow Condensed\',sans-serif;font-size:26px;margin:0 0 6px">Crie sua senha</h2>'
+      + '<p style="color:#7f8ca0;font-size:14px;line-height:1.5">Assim, da próxima vez você entra direto, sem esperar código.</p>'
+      + '<input id="lgNova" type="password" autocomplete="new-password" placeholder="nova senha (mínimo 6)" style="' + inp + '">'
+      + '<button id="lgSalvar" style="' + btn + '">Salvar senha e entrar</button>'
+      + '<button id="lgPular" style="background:none;border:0;color:#7f8ca0;font-size:14px;margin-top:12px;padding:6px">Agora não</button>'
+      + '<p id="lgMsg2" style="font-size:14px;color:#7f8ca0;min-height:20px"></p>';
+    $('lgPular').onclick = () => location.reload();
+    $('lgSalvar').onclick = async () => {
+      const password = $('lgNova').value;
+      if (password.length < 6){ $('lgMsg2').textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+      const { error } = await sb.auth.updateUser({ password });
+      if (error){ $('lgMsg2').textContent = 'Não consegui salvar: ' + (error.message || ''); return; }
+      location.reload();
+    };
   };
 }
 
@@ -1566,6 +1617,20 @@ function importarMural(){
   };
   document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
 }
+function trocarSenha(){
+  const a = el('input',{type:'password', autocomplete:'new-password', placeholder:'nova senha (mínimo 6)'});
+  const b = el('input',{type:'password', autocomplete:'new-password', placeholder:'repita a senha', style:'margin-top:10px'});
+  const bt = el('button',{class:'btn', style:'margin-top:12px', text:'Salvar senha', onclick: async () => {
+    if (a.value.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres');
+    if (a.value !== b.value) return toast('As duas senhas estão diferentes');
+    bt.disabled = true;
+    const { error } = await sb.auth.updateUser({ password: a.value });
+    bt.disabled = false;
+    if (error) return toast('Não consegui salvar: '+(error.message || ''));
+    closeSheet(); toast('Senha salva ✓ Na próxima vez, entre com e-mail e senha');
+  }});
+  sheet('Criar ou trocar senha', el('div',{}, el('p',{class:'mut', style:'margin-top:0', text:'Com a senha você entra direto, sem precisar do código no e-mail.'}), a, b, bt));
+}
 function abrirMais(){
   const leo = S.isOwner && !S.prev;
   const it = (ic, nome, fn, hl) => el('button',{class:'mais-it'+(hl ? ' hl' : ''), onclick:() => { closeSheet(); fn(); }}, el('i',{text:ic}), el('span',{text:nome}));
@@ -1577,7 +1642,7 @@ function abrirMais(){
   const nl = S.chat ? totalNaoLidas() : 0;
   if (leo) itens.push(it('💬','Mensagens'+(nl ? ' ('+nl+')' : ''), () => { S.chatWith = null; go('chat'); }, nl > 0), it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('💾','Backup', () => fazerBackup()), it('📥','Importar mural e treinos antigos', () => importarMural()));
   else itens.push(it('💬','Falar com o Léo'+(nl ? ' ('+nl+')' : ''), () => go('chat'), nl > 0), it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')), it('📝','Anamnese', () => abrirAnamnese(S.me)));
-  itens.push(it('👤','Perfil', () => go('me')));
+  itens.push(it('👤','Perfil', () => go('me')), it('🔑','Criar ou trocar senha', () => trocarSenha()));
   if (S.prev) itens.push(it('🚪','Sair do modo aluno', () => sairPreview()));
   sheet('Tudo no Club', el('div',{class:'mais-grid'}, ...itens));
 }
