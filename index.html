@@ -3575,8 +3575,8 @@ function importarFotosAvs(){
   inp.onchange = async () => {
     const fs = [...(inp.files || [])]; if (!fs.length) return;
     toast('Lendo o arquivo…');
-    const fotos = {};
-    for (const f of fs){ try { const J = JSON.parse(await f.text()); Object.assign(fotos, J.fotos || {}); } catch(e){ toast('Arquivo inválido: '+f.name); return; } }
+    const fotos = {}, dadosAvs = {};
+    for (const f of fs){ try { const J = JSON.parse(await f.text()); Object.assign(fotos, J.fotos || {}); for (const [k, l] of Object.entries(J.avs || {})) dadosAvs[k] = l; } catch(e){ toast('Arquivo inválido: '+f.name); return; } }
     // pasta (aluno) → data → pose → foto
     const porAluno = new Map();
     for (const [p, d] of Object.entries(fotos)){
@@ -3584,32 +3584,48 @@ function importarFotosAvs(){
       if (!porAluno.has(m[1])) porAluno.set(m[1], {});
       const a = porAluno.get(m[1]); (a[m[2]] = a[m[2]] || {})[POSE_AV[m[3]]] = d;
     }
+    for (const [k, l] of Object.entries(dadosAvs)) if (l && l.length && !porAluno.has(k)) porAluno.set(k, {});
+    for (const [k, l] of Object.entries(dadosAvs)) for (const v of (l || [])) { const a = porAluno.get(k); if (a && !a[v.data]) a[v.data] = {}; }
     if (!porAluno.size){ toast('Nenhuma foto no arquivo'); return; }
     const ids = [...S.members.keys()].filter(id => id !== S.me).sort((a,b) => nick(a).localeCompare(nick(b)));
     const nomes = id => [(S.fichas.get(id) || {}).avNome, nick(id), (S.members.get(id) || {}).nome].filter(Boolean).map(slugNome);
+    // acha o aluno: nome igual, começo igual, ou nome parecido (palavras em comum: "Joel Junior" ↔ "Junior", "Thaís Santana" ↔ "Thais Mendes")
     const achar = slug => {
-      const ex = ids.filter(id => nomes(id).includes(slug)); if (ex.length === 1) return ex[0];
-      const pre = ids.filter(id => nomes(id).some(n => n.startsWith(slug+'-') || slug.startsWith(n+'-'))); return pre.length === 1 ? pre[0] : '';
+      const ex = ids.filter(id => nomes(id).includes(slug)); if (ex.length === 1) return [ex[0], false];
+      const pre = ids.filter(id => nomes(id).some(n => n.startsWith(slug+'-') || slug.startsWith(n+'-'))); if (pre.length === 1) return [pre[0], false];
+      const pal = t => t.split('-').filter(x => x.length >= 3 && !['dos','das','de','da','do'].includes(x));
+      const ps = pal(slug); let melhor = [], pts = 0;
+      for (const id of ids){ const n = Math.max(0, ...nomes(id).map(nm => pal(nm).filter(x => ps.includes(x)).length)); if (n > pts){ pts = n; melhor = [id]; } else if (n && n === pts) melhor.push(id); }
+      return melhor.length === 1 ? [melhor[0], true] : ['', false];
     };
-    const grupos = [...porAluno.entries()].map(([slug, datas]) => ({slug, datas, uid:achar(slug)})).sort((a,b) => a.slug.localeCompare(b.slug));
+    const grupos = [...porAluno.entries()].map(([slug, datas]) => { const [uid, parecido] = achar(slug); return {slug, datas, uid, parecido, dados:dadosAvs[slug] || []}; }).sort((a,b) => a.slug.localeCompare(b.slug));
     const total = g => Object.values(g.datas).reduce((n, d) => n + Object.keys(d).length, 0);
     const lista = grupos.map(g => {
       const sel = el('select',{style:'width:100%', onchange:e => { g.uid = e.target.value; }},
         el('option',{value:'', text:'— não importar —'}), ...ids.map(id => el('option',{value:id, text:nick(id)})));
       sel.value = g.uid;
       return el('div',{style:'padding:8px 0;border-top:1px solid var(--line)'},
-        el('div',{class:'row'}, el('b',{text:g.slug.replace(/-/g, ' ')}), el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:Object.keys(g.datas).length+' avaliações · '+total(g)+' fotos'})), sel);
+        el('div',{class:'row'}, el('b',{text:g.slug.replace(/-/g, ' ')}), el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:Object.keys(g.datas).length+' avaliações · '+total(g)+' fotos'})),
+        g.parecido ? el('div',{style:'font-size:12px;color:#f5b041;margin:2px 0 4px', text:'⚠️ Nome parecido com "'+nick(g.uid)+'" — confira se é a mesma pessoa'}) : null, sel);
     });
     const res = el('div',{class:'mut', style:'font-size:13px;margin-top:10px'});
     const btn = el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Importar fotos', onclick: async () => {
-      btn.disabled = true; let feitas = 0, iguais = 0, semAv = [];
+      btn.disabled = true; let feitas = 0, iguais = 0, criadas = 0, semAv = [];
       for (const g of grupos.filter(g => g.uid)){
         let avs = [];
         try { avs = (await S.db.collection('fichas/'+g.uid+'/avs').get()).docs.map(d => ({id:d.id, ...d.data()})); } catch(e){ console.warn(e); continue; }
         for (const [data, poses] of Object.entries(g.datas)){
           const dia = t => new Date(t+'T12:00').getTime() / 864e5;
-          const a = avs.find(x => x.data === data) || avs.filter(x => x.data && Math.abs(dia(x.data) - dia(data)) <= 3).sort((x, y) => Math.abs(dia(x.data) - dia(data)) - Math.abs(dia(y.data) - dia(data)))[0];
-          if (!a){ semAv.push(nick(g.uid)+' '+fmtDate(data)); continue; }
+          let a = avs.find(x => x.data === data) || avs.filter(x => x.data && Math.abs(dia(x.data) - dia(data)) <= 3).sort((x, y) => Math.abs(dia(x.data) - dia(data)) - Math.abs(dia(y.data) - dia(data)))[0];
+          if (!a){
+            // a avaliação ainda não está no Club: cria com os dados que vieram do app de avaliação
+            const d = g.dados.find(x => x.data === data);
+            if (!d){ semAv.push(nick(g.uid)+' '+fmtDate(data)); continue; }
+            const id = d.src || data;
+            const nova = {...d, src:id, pub:Date.now()};
+            try { await S.db.doc('fichas/'+g.uid+'/avs/'+id).set(nova); avs.push({id, ...nova}); criadas++; } catch(e){ console.warn(e); semAv.push(nick(g.uid)+' '+fmtDate(data)); continue; }
+            a = avs[avs.length - 1];
+          }
           const fotosAv = {...(a.fotos || {})}; let mudou = false;
           for (const [pose, d] of Object.entries(poses)){
             if (fotosAv[pose]){ iguais++; continue; }
@@ -3624,13 +3640,16 @@ function importarFotosAvs(){
           }
           if (mudou){ const {id:_i, ...dados} = a; try { await S.db.doc('fichas/'+g.uid+'/avs/'+a.id).set({...dados, fotos:fotosAv}); } catch(e){ console.warn(e); } }
         }
+        // guarda o nome usado no app de avaliação e a data da última avaliação
+        try { const cur = S.fichas.get(g.uid) || {}; const last = avs.map(x => x.data).filter(Boolean).sort().pop() || cur.lastAv || null; const nm = (g.dados[0] || {}).nome || cur.avNome;
+          if (cur.lastAv !== last || cur.avNome !== nm) await S.db.doc('fichas/'+g.uid).set({...cur, lastAv:last, ...(nm ? {avNome:nm} : {})}); } catch(e){ console.warn(e); }
       }
       btn.textContent = 'Pronto ✓';
-      res.textContent = feitas+' fotos importadas'+(iguais ? ', '+iguais+' já estavam lá' : '')+'.'+(semAv.length ? ' Sem avaliação no Club com essa data: '+semAv.join(', ')+'.' : '');
+      res.textContent = (criadas ? criadas+' avaliações criadas, ' : '')+feitas+' fotos importadas'+(iguais ? ', '+iguais+' já estavam lá' : '')+'.'+(semAv.length ? ' Sem avaliação no Club com essa data: '+semAv.join(', ')+'.' : '');
       toast(feitas+' fotos importadas ✓');
     }});
     sheet('📸 Fotos das avaliações', el('div',{},
-      el('p',{class:'mut', style:'margin-top:0;font-size:13px;line-height:1.45', text:'Confira de qual aluno é cada pasta. As fotos entram na avaliação do mesmo dia; as que já existem não são trocadas.'}),
+      el('p',{class:'mut', style:'margin-top:0;font-size:13px;line-height:1.45', text:'Confira de qual aluno é cada pasta. As fotos entram na avaliação do mesmo dia (se a avaliação ainda não estiver no Club, ela é criada); as fotos que já existem não são trocadas.'}),
       ...lista, btn, res)).dataset.semAviso = '1';
   };
   document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 120000);
