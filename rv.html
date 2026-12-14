@@ -734,7 +734,7 @@ function montarView(main){
 }
 // lembra a tela aberta, para que atualizar a página volte para o mesmo lugar
 function guardaTela(){
-  try { sessionStorage.setItem('tc-tela', JSON.stringify({tab:S.tab, viewUser:S.viewUser, fichaUser:S.fichaUser, dEd:S.dEd && S.dEd.uid, rankCh:S.rankCh, feedGroup:S.feedGroup, y:Math.round(window.scrollY)})); } catch(e){}
+  try { sessionStorage.setItem('tc-tela', JSON.stringify({tab:S.tab, viewUser:S.viewUser, fichaUser:S.fichaUser, dEd:S.dEd && !S.dEd.livre && S.dEd.uid, rankCh:S.rankCh, feedGroup:S.feedGroup, y:Math.round(window.scrollY)})); } catch(e){}
 }
 function restaurarTela(){
   let v; try { v = JSON.parse(sessionStorage.getItem('tc-tela') || 'null'); } catch(e){}
@@ -1635,7 +1635,7 @@ function abrirMais(){
     it('⚡','Desafios', () => go('chal')),
     it('👥', 'Grupos'+(convites ? ' ('+convites+')' : ''), () => go('grp'))];
   const nl = S.chat ? totalNaoLidas() : 0;
-  if (leo) itens.push(it('💬','Mensagens'+(nl ? ' ('+nl+')' : ''), () => { S.chatWith = null; go('chat'); }, nl > 0), it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('💾','Backup', () => fazerBackup()), it('📥','Importar mural e treinos antigos', () => importarMural()));
+  if (leo) itens.push(it('💬','Mensagens'+(nl ? ' ('+nl+')' : ''), () => { S.chatWith = null; go('chat'); }, nl > 0), it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('🥗','Dietas avulsas', () => dietasLivres()), it('💾','Backup', () => fazerBackup()), it('📥','Importar mural e treinos antigos', () => importarMural()));
   else itens.push(it('💬','Falar com a Roberta'+(nl ? ' ('+nl+')' : ''), () => go('chat'), nl > 0), it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')), it('📝','Anamnese', () => abrirAnamnese(S.me)));
   itens.push(it('👤','Perfil', () => go('me')), it('🔑','Criar ou trocar senha', () => trocarSenha()));
   if (S.prev) itens.push(it('🚪','Sair do modo aluno', () => sairPreview()));
@@ -2348,13 +2348,62 @@ function copiarRefeicao(refs, ri){
       closeSheet(); render(); toast('Copiada! No plano do outro aluno, toque em "📋 Colar" embaixo das refeições'); }}),
     el('div',{class:'mut', style:'font-size:12.5px;margin-top:10px;line-height:1.45', text:'A cópia leva os alimentos, quantidades, trocas e observações. Depois é só ajustar o nome e o horário.'})));
 }
-function guardaRascDieta(){ const E = S.dEd; if (E && E.plano && JSON.stringify(E.plano) !== E.orig) try { localStorage.setItem('tc-dieta-rasc-'+E.uid, JSON.stringify({plano:E.plano, ts:Date.now()})); } catch(e){} }
+function guardaRascDieta(){ const E = S.dEd; if (E && E.plano && (JSON.stringify(E.plano) !== E.orig || E.livre)) try { localStorage.setItem('tc-dieta-rasc-'+dietaChave(E), JSON.stringify({plano:E.plano, nome:E.nome, ts:Date.now()})); } catch(e){} }
+// ---------- dietas avulsas: montar uma dieta sem ser de um aluno (fica salva e pode ser enviada depois) ----------
+const LIVRE_PATH = 'fichas/_modelos/livres';
+async function dietasLivres(){
+  const box = el('div',{}, el('div',{class:'mut', text:'Carregando…'}));
+  sheet('Dietas avulsas', box);
+  let lista = [];
+  try { lista = (await S.db.collection(LIVRE_PATH).get()).docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.upd||0) - (a.upd||0)); } catch(e){ toast('Erro: '+e.message); }
+  box.replaceChildren(
+    el('p',{class:'mut', style:'margin-top:0;line-height:1.45', text:'Monte uma dieta sem precisar de um aluno. Ela fica salva aqui; depois você gera o PDF, transforma em modelo ou envia para alguém.'}),
+    el('button',{class:'btn', text:'＋ Nova dieta', onclick:() => { closeSheet(); openDietaLivre(null); }}),
+    ...(lista.length ? lista.map(d => el('div',{class:'card pad row', style:'margin-top:10px;align-items:center;gap:10px'},
+      el('div',{style:'flex:1;min-width:0;cursor:pointer', onclick:() => { closeSheet(); openDietaLivre(d.id); }},
+        el('div',{class:'nm', text:d.nome || 'Dieta sem nome'}),
+        el('div',{class:'mut', style:'font-size:12.5px', text:Math.round(macDia(d.plano || {}).kcal).toLocaleString('pt-BR')+' kcal · '+((d.plano && d.plano.refeicoes) || []).length+' refeições'})),
+      el('button',{class:'link', style:'color:var(--mut);font-size:12px', text:'apagar', onclick:() => confirmSheet('Apagar "'+(d.nome || 'Dieta')+'"?', 'Os planos que já foram enviados para alunos não mudam.', async () => { await w(() => S.db.doc(LIVRE_PATH+'/'+d.id).delete(), 'Dieta apagada'); dietasLivres(); }, 'Apagar')})))
+      : [el('div',{class:'mut', style:'margin-top:14px', text:'Nenhuma dieta avulsa ainda.'})]));
+}
+function openDietaLivre(id){
+  S.dEd = {uid:null, livre:true, docId:id || newId(), nome:'', plano:null};
+  go('dietaEd');
+  carregaAlimentos().then(() => schedule()).catch(e => toast(e.message));
+  const vazio = () => ({refeicoes:[0,2,3,6].map(i => ({nome:REF_NOMES[i][0], hora:REF_NOMES[i][1], itens:[]})), obs:'', meta:null});
+  (id ? S.db.doc(LIVRE_PATH+'/'+id).get() : Promise.resolve(null)).then(d => {
+    const v = d && d.exists ? d.data() : null;
+    S.dEd.nome = (v && v.nome) || ''; S.dEd.plano = (v && v.plano) || vazio();
+    S.dEd.orig = JSON.stringify(S.dEd.plano);
+    try { const r = JSON.parse(localStorage.getItem('tc-dieta-rasc-livre-'+S.dEd.docId) || 'null');
+      if (r && r.plano && r.ts > ((v && v.upd) || 0)){ S.dEd.plano = r.plano; if (r.nome) S.dEd.nome = r.nome; toast('Recuperei a dieta que você estava montando'); } } catch(e){}
+    schedule();
+  }).catch(e => toast('Erro: '+e.message));
+}
+const dietaChave = E => E.livre ? 'livre-'+E.docId : E.uid;
+const dietaTitulo = E => E.livre ? (E.nome || 'Dieta avulsa') : nick(E.uid);
+function enviarDietaLivre(limpo){
+  const alunos = [...S.members.keys()].filter(id => id !== S.me).sort((a,b) => nick(a).localeCompare(nick(b)));
+  sheet('Enviar para qual aluno?', el('div',{},
+    el('p',{class:'mut', style:'margin-top:0', text:'O plano alimentar atual do aluno é substituído por esta dieta.'}),
+    ...alunos.map(id => el('button',{class:'btn ghost', style:'width:100%;margin-top:8px;text-align:left', text:nick(id), onclick:() =>
+      confirmSheet('Enviar para '+nick(id)+'?', 'O plano alimentar atual dele é substituído.', async () => {
+        const ok = await w(() => S.db.doc('fichas/'+id+'/dieta/atual').set({...JSON.parse(JSON.stringify(limpo)), obs: limpo.obs || obsPadrao(id), upd:Date.now()}), 'Dieta enviada para '+nick(id)+' ✓');
+        if (ok) closeSheet();
+      }, 'Enviar')}))));
+}
 function dietaEdView(){
   const E = S.dEd, wrap = el('div');
   if (!E) return wrap;
   if (E.plano){ setTimeout(guardaRascDieta, 0); wrap.addEventListener('input', guardaRascDieta); wrap.addEventListener('change', guardaRascDieta); }
-  wrap.append(el('button',{class:'link', text:'‹ '+nick(E.uid), onclick:() => openFicha(E.uid)}));
-  wrap.append(el('h2',{text:'Plano alimentar de '+nick(E.uid), style:'margin:10px 0 4px'}));
+  if (E.livre){
+    wrap.append(el('button',{class:'link', text:'‹ Dietas avulsas', onclick:() => { go('home'); setTimeout(dietasLivres, 50); }}));
+    wrap.append(el('h2',{text:'Dieta avulsa', style:'margin:10px 0 4px'}),
+      el('input',{value:E.nome || '', maxlength:60, placeholder:'Nome da dieta (ex.: Emagrecimento 1800 kcal)', style:'width:100%;margin-top:6px', oninput: e => { E.nome = e.target.value; }}));
+  } else {
+    wrap.append(el('button',{class:'link', text:'‹ '+nick(E.uid), onclick:() => openFicha(E.uid)}));
+    wrap.append(el('h2',{text:'Plano alimentar de '+nick(E.uid), style:'margin:10px 0 4px'}));
+  }
   const D = E.plano;
   if (!D){ wrap.append(el('div',{class:'mut', text:'Carregando…'})); return wrap; }
   const tot = macDia(D), m = D.meta;
@@ -2362,8 +2411,8 @@ function dietaEdView(){
     el('div',{class:'row', style:'gap:6px;margin-bottom:10px'},
       el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'⚡ Gasto', onclick:() => gastoSheet(E.uid, D, meta => { D.meta = meta; render(); })}),
       el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📚 Modelos', onclick:() => modelosSheet(E)}),
-      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📄 PDF', onclick:() => gerarPdfDieta(D, nick(E.uid))}),
-      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'🛒 Lista', onclick:() => listaComprasSheet(D, nick(E.uid))})),
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📄 PDF', onclick:() => gerarPdfDieta(D, E.livre ? '' : nick(E.uid))}),
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'🛒 Lista', onclick:() => listaComprasSheet(D, dietaTitulo(E))})),
     el('div',{class:'nm', text:'Total do dia'}),
     m ? el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Meta: '+m.kcal+' kcal ('+(m.eq || 'manual')+(m.get ? ', GET '+m.get : '')+')'}) : el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Sem meta. Toque em ⚡ para calcular pelo gasto energético.'}),
     barraMac('Calorias', tot.kcal, m && m.kcal, 'var(--acc)'),
@@ -2416,8 +2465,20 @@ function dietaEdView(){
       el('label',{text:'Orientações gerais', style:'flex:1;margin:0'}),
       el('button',{class:'link', style:'font-size:13px', text:'↺ Voltar ao padrão', onclick:() => confirmSheet('Voltar às orientações padrão?', 'O texto atual é trocado pelo padrão, com a água calculada pelo peso da última avaliação.', () => { D.obs = obsPadrao(E.uid); render(); }, 'Usar o padrão')})),
     taObs);
+  const limpar = () => ({refeicoes:refs.map(r => ({nome:(r.nome||'Refeição').trim().slice(0,40), hora:r.hora || '', itens:(r.itens||[]).filter(i => i.q > 0)})), obs:(D.obs||'').trim().slice(0,2000), meta:D.meta || null, upd:Date.now()});
+  if (E.livre){
+    const salvarLivre = async () => {
+      const limpo = limpar();
+      const ok = await w(() => S.db.doc(LIVRE_PATH+'/'+E.docId).set({nome:(E.nome || '').trim().slice(0,60) || 'Dieta sem nome', plano:limpo, upd:Date.now()}), 'Dieta salva ✓');
+      if (ok){ E.orig = JSON.stringify(D); try { localStorage.removeItem('tc-dieta-rasc-'+dietaChave(E)); } catch(e){} }
+      return ok ? limpo : null;
+    };
+    wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar dieta', onclick:salvarLivre}),
+      el('button',{class:'btn ghost', style:'width:100%;margin:10px 0 90px', text:'Salvar e enviar para um aluno', onclick: async () => { const l = await salvarLivre(); if (l) enviarDietaLivre(l); }}));
+    return wrap;
+  }
   wrap.append(el('button',{class:'btn', style:'width:100%;margin:14px 0 90px', text:'Salvar e enviar para o aluno', onclick: async () => {
-    const limpo = {refeicoes:refs.map(r => ({nome:(r.nome||'Refeição').trim().slice(0,40), hora:r.hora || '', itens:(r.itens||[]).filter(i => i.q > 0)})), obs:(D.obs||'').trim().slice(0,2000), meta:D.meta || null, upd:Date.now()};
+    const limpo = limpar();
     const ok = await w(() => S.db.doc('fichas/'+E.uid+'/dieta/atual').set(limpo), 'Plano alimentar enviado para '+nick(E.uid));
     if (ok){ try { localStorage.removeItem('tc-dieta-rasc-'+E.uid); } catch(e){} openFicha(E.uid); }
   }}));
