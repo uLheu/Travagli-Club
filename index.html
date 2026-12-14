@@ -3431,7 +3431,8 @@ function alunosView(){
     el('div',{class:'row', style:'gap:8px;margin-bottom:12px'},
       el('button',{class:'btn ghost sm', style:'flex:1', text:'📚 Biblioteca de treinos', onclick:() => { S.libMode = null; S.draft = null; go('biblio'); }}),
       el('button',{class:'btn ghost sm', style:'flex:1', text:'🔬 Acervo de artigos', onclick:() => go('acervo')})),
-    el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'📥 Importar avaliações (vários alunos)', onclick:() => importarAvs()}));
+    el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'📥 Importar avaliações (vários alunos)', onclick:() => importarAvs()}),
+    el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'📸 Importar fotos das avaliações', onclick:() => importarFotosAvs()}));
   const ids = [...S.members.keys()].filter(id => id !== S.me);
   if (!ids.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:'👥'}), 'Quando seus alunos entrarem no app, eles aparecem aqui.')); return wrap; }
   const order = id => { const f = S.fichas.get(id); const pi = planInfo(f), pg = pagInfo(f); return Math.min(pi ? pi.left : 99999, pg ? pg.left : 99999); };
@@ -3565,6 +3566,74 @@ function palpiteAluno(nome, ids){
   if (exato.length === 1) return exato[0];
   const pre = ids.filter(id => { const k = normNome(nick(id)).split(/\s+/)[0]; return k.length >= 2 && w1.startsWith(k); });
   return pre.length === 1 ? pre[0] : '';
+}
+// fotos de pose vindas do app de avaliação (arquivo "fotos-avaliacoes-travagli.json"): liga cada pasta ao aluno e cada data à avaliação
+const POSE_AV = {f:'frente', ld:'lado_d', c:'costas', le:'lado_e', df:'duplo_frente', dc:'duplo_costas'};
+const slugNome = t => semAcento(t).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+function importarFotosAvs(){
+  const inp = el('input',{type:'file', accept:'application/json,.json', multiple:true, style:'display:none'});
+  inp.onchange = async () => {
+    const fs = [...(inp.files || [])]; if (!fs.length) return;
+    toast('Lendo o arquivo…');
+    const fotos = {};
+    for (const f of fs){ try { const J = JSON.parse(await f.text()); Object.assign(fotos, J.fotos || {}); } catch(e){ toast('Arquivo inválido: '+f.name); return; } }
+    // pasta (aluno) → data → pose → foto
+    const porAluno = new Map();
+    for (const [p, d] of Object.entries(fotos)){
+      const m = p.match(/^f\/([^/]+)\/(\d{4}-\d{2}-\d{2})\/([a-z]+)\.jpg$/); if (!m || !POSE_AV[m[3]]) continue;
+      if (!porAluno.has(m[1])) porAluno.set(m[1], {});
+      const a = porAluno.get(m[1]); (a[m[2]] = a[m[2]] || {})[POSE_AV[m[3]]] = d;
+    }
+    if (!porAluno.size){ toast('Nenhuma foto no arquivo'); return; }
+    const ids = [...S.members.keys()].filter(id => id !== S.me).sort((a,b) => nick(a).localeCompare(nick(b)));
+    const nomes = id => [(S.fichas.get(id) || {}).avNome, nick(id), (S.members.get(id) || {}).nome].filter(Boolean).map(slugNome);
+    const achar = slug => {
+      const ex = ids.filter(id => nomes(id).includes(slug)); if (ex.length === 1) return ex[0];
+      const pre = ids.filter(id => nomes(id).some(n => n.startsWith(slug+'-') || slug.startsWith(n+'-'))); return pre.length === 1 ? pre[0] : '';
+    };
+    const grupos = [...porAluno.entries()].map(([slug, datas]) => ({slug, datas, uid:achar(slug)})).sort((a,b) => a.slug.localeCompare(b.slug));
+    const total = g => Object.values(g.datas).reduce((n, d) => n + Object.keys(d).length, 0);
+    const lista = grupos.map(g => {
+      const sel = el('select',{style:'width:100%', onchange:e => { g.uid = e.target.value; }},
+        el('option',{value:'', text:'— não importar —'}), ...ids.map(id => el('option',{value:id, text:nick(id)})));
+      sel.value = g.uid;
+      return el('div',{style:'padding:8px 0;border-top:1px solid var(--line)'},
+        el('div',{class:'row'}, el('b',{text:g.slug.replace(/-/g, ' ')}), el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:Object.keys(g.datas).length+' avaliações · '+total(g)+' fotos'})), sel);
+    });
+    const res = el('div',{class:'mut', style:'font-size:13px;margin-top:10px'});
+    const btn = el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Importar fotos', onclick: async () => {
+      btn.disabled = true; let feitas = 0, iguais = 0, semAv = [];
+      for (const g of grupos.filter(g => g.uid)){
+        let avs = [];
+        try { avs = (await S.db.collection('fichas/'+g.uid+'/avs').get()).docs.map(d => ({id:d.id, ...d.data()})); } catch(e){ console.warn(e); continue; }
+        for (const [data, poses] of Object.entries(g.datas)){
+          const dia = t => new Date(t+'T12:00').getTime() / 864e5;
+          const a = avs.find(x => x.data === data) || avs.filter(x => x.data && Math.abs(dia(x.data) - dia(data)) <= 3).sort((x, y) => Math.abs(dia(x.data) - dia(data)) - Math.abs(dia(y.data) - dia(data)))[0];
+          if (!a){ semAv.push(nick(g.uid)+' '+fmtDate(data)); continue; }
+          const fotosAv = {...(a.fotos || {})}; let mudou = false;
+          for (const [pose, d] of Object.entries(poses)){
+            if (fotosAv[pose]){ iguais++; continue; }
+            btn.textContent = 'Enviando '+nick(g.uid)+' · '+fmtDate(data)+'…';
+            try {
+              const path = 'avs/'+g.uid+'/'+a.id+'/'+pose+'.jpg';
+              const blob = await (await fetch(d)).blob();
+              const up = await FOTOS().upload(path, blob, {contentType:'image/jpeg', upsert:true});
+              if (up.error) throw up.error;
+              fotosAv[pose] = path; mudou = true; feitas++;
+            } catch(e){ console.warn(e); }
+          }
+          if (mudou){ const {id:_i, ...dados} = a; try { await S.db.doc('fichas/'+g.uid+'/avs/'+a.id).set({...dados, fotos:fotosAv}); } catch(e){ console.warn(e); } }
+        }
+      }
+      btn.textContent = 'Pronto ✓';
+      res.textContent = feitas+' fotos importadas'+(iguais ? ', '+iguais+' já estavam lá' : '')+'.'+(semAv.length ? ' Sem avaliação no Club com essa data: '+semAv.join(', ')+'.' : '');
+      toast(feitas+' fotos importadas ✓');
+    }});
+    sheet('📸 Fotos das avaliações', el('div',{},
+      el('p',{class:'mut', style:'margin-top:0;font-size:13px;line-height:1.45', text:'Confira de qual aluno é cada pasta. As fotos entram na avaliação do mesmo dia; as que já existem não são trocadas.'}),
+      ...lista, btn, res)).dataset.semAviso = '1';
+  };
+  document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 120000);
 }
 function importarAvs(){
   const ids = [...S.members.keys()].filter(id => id !== S.me).sort((a,b) => nick(a).localeCompare(nick(b)));
