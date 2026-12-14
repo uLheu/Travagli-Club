@@ -2499,7 +2499,7 @@ function dietaEdView(){
     el('div',{class:'row', style:'gap:6px;margin-bottom:10px'},
       el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'⚡ Gasto', onclick:() => gastoSheet(E.uid, D, meta => { D.meta = meta; render(); })}),
       el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📚 Modelos', onclick:() => modelosSheet(E)}),
-      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📄 PDF', onclick:() => gerarPdfDieta(D, E.livre ? '' : nick(E.uid))}),
+      el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'📄 PDF', onclick:() => gerarPdfDieta(D, E.livre ? '' : nick(E.uid), E.livre ? (E.nome || 'Dieta') : '')}),
       el('button',{class:'btn sm ghost', style:'flex:1;padding-left:6px;padding-right:6px', text:'🛒 Lista', onclick:() => listaComprasSheet(D, dietaTitulo(E))})),
     el('div',{class:'nm', text:'Total do dia'}),
     m ? el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Meta: '+m.kcal+' kcal ('+(m.eq || 'manual')+(m.get ? ', GET '+m.get : '')+')'}) : el('div',{class:'mut', style:'font-size:12px;margin-top:4px', text:'Sem meta. Toque em ⚡ para calcular pelo gasto energético.'}),
@@ -2598,7 +2598,7 @@ function pdfDeJpegs(paginas){ // paginas: [{bytes:Uint8Array, w, h}]
   add(x+'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
   return new Blob(partes, {type:'application/pdf'});
 }
-async function gerarPdfDieta(D, nomeAluno){
+async function gerarPdfDieta(D, nomeAluno, nomeLivre){
   toast('Gerando o PDF…');
   try { await document.fonts.ready; } catch(e){}
   let logo = null; try { logo = await loadImg('img/logo1.png'); } catch(e){}
@@ -2686,10 +2686,8 @@ async function gerarPdfDieta(D, nomeAluno){
     for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
     imgs.push({bytes, w:cv.width, h:cv.height});
   }
-  const blob = pdfDeJpegs(imgs), nomeArq = 'Plano alimentar - '+(nomeAluno || 'Travagli')+'.pdf';
-  const file = new File([blob], nomeArq, {type:'application/pdf'});
-  try { if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:nomeArq}); return blob; } } catch(e){ if (e && e.name === 'AbortError') return blob; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nomeArq; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  const blob = pdfDeJpegs(imgs), nomeArq = 'Plano alimentar - '+(nomeAluno || nomeLivre || 'Travagli')+'.pdf';
+  entregarPdf(blob, nomeArq);
   return blob;
 }
 
@@ -2854,7 +2852,7 @@ async function relatorioMensal(uid, ano, mes){
     fnt(600, 8.5); c.fillStyle = CI; c.fillText('Travagli Personal · Léo Travagli', M, PH - 16); c.textAlign = 'right'; c.fillText('Gerado em '+fmtDate(today()), PW - M, PH - 16); c.textAlign = 'left';
     const url = cv.toDataURL('image/jpeg', .92), bin = atob(url.split(',')[1]), bytes = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
     const blob = pdfDeJpegs([{bytes, w:cv.width, h:cv.height}]);
-    await compartilharArquivo(blob, 'Relatório '+MESES[mes-1]+' '+ano+' - '+nick(uid)+'.pdf');
+    entregarPdf(blob, 'Relatório '+MESES[mes-1]+' '+ano+' - '+nick(uid)+'.pdf');
     return blob;
   } catch(e){ console.warn(e); toast('Não consegui montar o relatório: '+(e.message || e)); }
 }
@@ -3294,10 +3292,7 @@ async function baixarAvPdf(nome, avs){
   toast('Gerando o PDF…');
   try {
     const blob = await pdfDeCanvases(avPaginas(nome, avs));
-    const arq = 'Avaliação física - '+nome+'.pdf';
-    const file = new File([blob], arq, {type:'application/pdf'});
-    if (navigator.canShare && navigator.canShare({files:[file]})){ try { await navigator.share({files:[file], title:arq}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = arq; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    entregarPdf(blob, 'Avaliação física - '+nome+'.pdf');
   } catch (e) { toast('Não consegui gerar o PDF.'); }
 }
 
@@ -3796,6 +3791,25 @@ function offerStory(k){
   sheet('Treino registrado! 💪', el('div',{}, el('p',{class:'mut', style:'margin-top:0;line-height:1.5', text:'Quer mostrar no Instagram? A gente monta uma imagem de story com a sua foto, os seus dias seguidos e a sua posição no desafio.'}), go2, el('div',{style:'height:8px'}), el('button',{class:'btn ghost', text:'Agora não', onclick:closeSheet})));
 }
 // compartilha uma imagem/arquivo: no celular abre a lista (Instagram, WhatsApp, Salvar imagem…); no computador baixa
+// PDF pronto: deixa trocar o nome do arquivo antes de compartilhar/baixar
+function entregarPdf(blob, nomePadrao){
+  const base = String(nomePadrao || 'Arquivo').replace(/\.pdf$/i, '');
+  const inp = el('input',{type:'text', value:base, maxlength:120, style:'width:100%'});
+  const limpo = () => (inp.value.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || base) + '.pdf';
+  const ir = async () => {
+    const nome = limpo(), file = new File([blob], nome, {type:'application/pdf'});
+    closeSheet();
+    try { if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:nome}); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('PDF salvo: '+nome);
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') ir(); });
+  const sh = sheet('PDF pronto ✓', el('div',{},
+    el('label',{text:'Nome do arquivo', style:'margin-top:0'}),
+    el('div',{class:'row', style:'gap:6px;align-items:center'}, inp, el('span',{class:'mut', text:'.pdf'})),
+    el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'📲 Compartilhar / salvar', onclick:ir})));
+  sh.dataset.semAviso = '1';
+}
 async function compartilharArquivo(blob, nome){
   const file = new File([blob], nome, {type:blob.type});
   try { if (navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return true; } } catch(e){ if (e && e.name === 'AbortError') return false; }
