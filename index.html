@@ -1060,9 +1060,22 @@ function sheet(title, body, onClose){
   closeSheet();
   const bg = el('div',{class:'sheet-bg'});
   const sh = el('div',{class:'sheet'}, el('div',{class:'grab'}),
-    el('div',{class:'sheet-h'}, el('h2',{text:title}), el('button',{class:'x', text:'✕', 'aria-label':'Fechar', onclick:closeSheet})), body);
+    el('div',{class:'sheet-h'}, el('h2',{text:title}), el('button',{class:'x', text:'✕', 'aria-label':'Fechar', onclick:() => fecharComCuidado()})), body);
   bg.append(sh);
-  bg.addEventListener('click', e => { if (e.target === bg) closeSheet(); });
+  // se a pessoa digitou algo (fora de buscas), o ✕ pergunta antes de fechar para não perder o texto
+  let digitou = false;
+  sh.addEventListener('input', e => { const t = e.target; if (sh.dataset.semAviso || t.type === 'search' || /^(buscar|digite)/i.test(t.placeholder || '')) return; if ((t.value || '').trim()) digitou = true; });
+  const fecharComCuidado = () => {
+    if (!digitou) return closeSheet();
+    if (sh.querySelector('.fechar-aviso')) return;
+    const av = el('div',{class:'card pad fechar-aviso', style:'margin:0 0 12px;border-color:#f59e0b'},
+      el('div',{style:'font-weight:700', text:'Fechar sem salvar o que você digitou?'}),
+      el('div',{class:'row', style:'gap:8px;margin-top:10px'},
+        el('button',{class:'btn ghost sm', style:'flex:1', text:'Continuar editando', onclick:() => av.remove()}),
+        el('button',{class:'btn sm', style:'flex:1;background:#ef4444', text:'Fechar', onclick:() => closeSheet()})));
+    body.before(av); sh.scrollTop = 0;
+  };
+  bg.addEventListener('click', e => { if (e.target === bg) fecharComCuidado(); });
   document.body.append(bg); document.body.style.overflow = 'hidden';
   openSheetEl = {bg, onClose};
   return sh;
@@ -2139,10 +2152,14 @@ function pickAlimento(titulo, onPick){
 }
 function novoAlimentoProprio(nomeIni, onPick){
   const inp = (ph, v) => el('input',{placeholder:ph, value:v || '', inputmode:'decimal', style:'width:100%'});
-  const nome = el('input',{placeholder:'Ex.: Pão caseiro da padaria', value:nomeIni || '', style:'width:100%'});
-  const kcal = inp('kcal'), p = inp('g'), c = inp('g'), g = inp('g');
+  let rasc = {}; try { rasc = JSON.parse(localStorage.getItem('tc-ali-rasc') || '{}') || {}; } catch(e){}
+  if (nomeIni && rasc.nome && semAcento(rasc.nome) !== semAcento(nomeIni)) rasc = {};
+  const nome = el('input',{placeholder:'Ex.: Pão caseiro da padaria', value:rasc.nome || nomeIni || '', style:'width:100%'});
+  const kcal = inp('kcal', rasc.kcal), p = inp('g', rasc.p), c = inp('g', rasc.c), g = inp('g', rasc.g);
+  const guarda = () => { try { localStorage.setItem('tc-ali-rasc', JSON.stringify({nome:nome.value, kcal:kcal.value, p:p.value, c:c.value, g:g.value})); } catch(e){} };
+  [nome, kcal, p, c, g].forEach(i => i.addEventListener('input', guarda));
   const n = x => parseFloat(String(x.value).replace(',', '.')) || 0;
-  sheet('Alimento próprio', el('div',{},
+  const shAli = sheet('Alimento próprio', el('div',{},
     el('div',{class:'mut', style:'margin-bottom:8px', text:'Valores por 100 g (veja no rótulo). Fica salvo para usar em todos os planos.'}),
     el('label',{text:'Nome'}), nome,
     el('div',{class:'row', style:'gap:8px'}, el('div',{style:'flex:1'}, el('label',{text:'Calorias'}), kcal), el('div',{style:'flex:1'}, el('label',{text:'Proteína'}), p)),
@@ -2153,8 +2170,9 @@ function novoAlimentoProprio(nomeIni, onPick){
       if (!d.kcal) d.kcal = Math.round(d.p*4 + d.c*4 + d.g*9);
       const ref = S.db.collection('alimentos').doc();
       const ok = await w(() => ref.set(d), 'Alimento salvo');
-      if (ok){ closeSheet(); onPick({id:'c'+ref.id, proprio:true, ...d}); }
+      if (ok){ try { localStorage.removeItem('tc-ali-rasc'); } catch(e){} closeSheet(); onPick({id:'c'+ref.id, proprio:true, ...d}); }
     }})));
+  shAli.dataset.semAviso = "1"; // o rascunho fica guardado
 }
 
 // ---------- gasto energético (TMB e GET) ----------
@@ -2215,11 +2233,17 @@ function gastoSheet(uid, plano, onMeta){
   const av = avs[avs.length-1] || {};
   const x = {peso:+av.peso || 70, alt:+av.altura || 170, idade:+av.idade || 30, sexo:av.sexo === 'M' ? 'M' : 'F', mm:+av.kgM || null, pg:+av.pg || null};
   const st = {perfil:perfilAuto(x), nivel:'mod', obj:0, pq:null, gk: x.idade < 18 ? 1.8 : 0.8}; // criança: gordura ~25-30% das calorias
+  // lembra o que foi digitado (fechar no ✕ não perde nada); uma avaliação mais nova recomeça pelos dados dela
+  const memK = 'tc-gasto-'+(uid || ('livre-'+((S.dEd && S.dEd.docId) || '')));
+  try { const m = JSON.parse(localStorage.getItem(memK) || 'null');
+    if (m && m.x && m.st && (m.av || '') === (av.data || '')){ Object.assign(x, m.x); Object.assign(st, m.st); } } catch(e){}
+  const lembra = () => { try { localStorage.setItem(memK, JSON.stringify({x, st, av:av.data || '', ts:Date.now()})); } catch(e){} };
   const body = el('div');
-  const num = (v, cb) => el('input',{value:v == null ? '' : String(v).replace('.', ','), inputmode:'decimal', style:'width:100%', onchange: e => { cb(parseFloat(String(e.target.value).replace(',','.')) || null); desenha(); }});
+  const num = (v, cb) => el('input',{value:v == null ? '' : String(v).replace('.', ','), inputmode:'decimal', style:'width:100%', oninput: e => { cb(parseFloat(String(e.target.value).replace(',','.')) || null); lembra(); }, onchange: e => { cb(parseFloat(String(e.target.value).replace(',','.')) || null); desenha(); }});
   const desenha = () => {
     const pf = PERFIS[st.perfil], nv = NIVEIS.find(n => n.k === st.nivel);
     if (x.mm == null && x.pg) x.mm = Math.round(x.peso * (1 - x.pg/100) * 10) / 10;
+    lembra();
     const kid = x.idade < 18;
     const eqs = kid ? equacoesKid(x) : equacoes(x), rec = eqs.find(e => e.id === pf.rec && e.tmb) || eqs[0];
     const eer = kid ? eerIOM(x, st.nivel) : 0;
@@ -2276,7 +2300,7 @@ function gastoSheet(uid, plano, onMeta){
       el('div',{class:'mut', style:'font-size:11px;margin-top:10px;line-height:1.4', text:'São estimativas. Acompanhe o peso por 2 a 3 semanas e ajuste as calorias pelo resultado real.'}));
   };
   desenha();
-  sheet('⚡ Gasto energético', body);
+  sheet('⚡ Gasto energético', body).dataset.semAviso = '1'; // o Gasto lembra tudo sozinho
 }
 
 // barra de um macro (feito × meta)
