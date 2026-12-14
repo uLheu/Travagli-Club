@@ -3592,13 +3592,16 @@ function importarFotosAvs(){
     // acha o aluno: nome igual, começo igual, ou nome parecido (palavras em comum: "Joel Junior" ↔ "Junior", "Thaís Santana" ↔ "Thais Mendes")
     const achar = slug => {
       const ex = ids.filter(id => nomes(id).includes(slug)); if (ex.length === 1) return [ex[0], false];
-      const pre = ids.filter(id => nomes(id).some(n => n.startsWith(slug+'-') || slug.startsWith(n+'-'))); if (pre.length === 1) return [pre[0], false];
+      const pre = ids.filter(id => nomes(id).some(n => n.startsWith(slug+'-') || slug.startsWith(n+'-'))); if (pre.length === 1) return [pre[0], true];
       const pal = t => t.split('-').filter(x => x.length >= 3 && !['dos','das','de','da','do'].includes(x));
       const ps = pal(slug); let melhor = [], pts = 0;
       for (const id of ids){ const n = Math.max(0, ...nomes(id).map(nm => pal(nm).filter(x => ps.includes(x)).length)); if (n > pts){ pts = n; melhor = [id]; } else if (n && n === pts) melhor.push(id); }
       return melhor.length === 1 ? [melhor[0], true] : ['', false];
     };
     const grupos = [...porAluno.entries()].map(([slug, datas]) => { const [uid, parecido] = achar(slug); return {slug, datas, uid, parecido, dados:dadosAvs[slug] || []}; }).sort((a,b) => a.slug.localeCompare(b.slug));
+    // se um aluno do Club já bate com o nome exato de uma pasta, as outras pastas só parecidas não vão para ele ("Pedro" ≠ "Pedro Vieira Leite")
+    const exatos = new Set(grupos.filter(g => g.uid && !g.parecido).map(g => g.uid));
+    for (const g of grupos) if (g.parecido && exatos.has(g.uid)) { g.uid = ''; g.parecido = false; }
     const total = g => Object.values(g.datas).reduce((n, d) => n + Object.keys(d).length, 0);
     const lista = grupos.map(g => {
       const sel = el('select',{style:'width:100%', onchange:e => { g.uid = e.target.value; }},
