@@ -591,6 +591,7 @@ async function boot(){
   }
   const me = await user.me();
   S.me = me.id; S.isOwner = me.isOwner;
+  setTimeout(() => recuperarDraft(), 1500);
   if (!S.me){
     $('#main').replaceChildren(el('div',{class:'empty'}, el('div',{class:'big',text:'🔒'}), 'Não foi possível identificar você. Peça à Roberta um convite para o RV Club.'));
     return;
@@ -5252,8 +5253,34 @@ function sessList(list, mine){
 }
 
 // rascunho do treino em andamento (fica no aparelho)
-function saveDraft(){ if (S.prev) return; try { if (S.draft && S.draftKind !== 'coach') localStorage.setItem('tc-draft-'+S.me, JSON.stringify(S.draft)); } catch(e){} }
-function clearDraft(){ try { localStorage.removeItem('tc-draft-'+S.me); } catch(e){} }
+function saveDraft(){
+  if (S.prev) return;
+  try { if (S.draft && S.draftKind !== 'coach') localStorage.setItem('tc-draft-'+S.me, JSON.stringify(S.draft)); } catch(e){}
+  // cópia também no servidor: se o celular apagar os dados do app (navegador do WhatsApp/Instagram, falta de espaço), o treino volta
+  if (S.draft && S.draftKind !== 'coach' && S.me && S.db){ clearTimeout(S.draftTm); S.draftTm = setTimeout(draftNuvem, 1200); }
+}
+function draftNuvem(){
+  clearTimeout(S.draftTm); S.draftTm = 0;
+  if (S.prev || !S.me || !S.db || !S.draft || S.draftKind === 'coach') return;
+  S.db.doc('sessoes/'+S.me+'/rascunho/atual').set({json:JSON.stringify(S.draft), upd:Date.now()}).catch(() => {});
+}
+function clearDraft(){
+  try { localStorage.removeItem('tc-draft-'+S.me); } catch(e){}
+  clearTimeout(S.draftTm); S.draftTm = 0;
+  if (!S.prev && S.me && S.db) S.db.doc('sessoes/'+S.me+'/rascunho/atual').set({json:null, upd:Date.now()}).catch(() => {});
+}
+// ao abrir o app: se o aparelho perdeu o treino em andamento, busca a cópia do servidor (até 2 dias)
+async function recuperarDraft(){
+  if (S.prev || !S.me || !S.db || loadDraft()) return;
+  try {
+    const d = await S.db.doc('sessoes/'+S.me+'/rascunho/atual').get(); if (!d.exists) return;
+    const v = d.data(); if (!v || !v.json || Date.now() - (v.upd || 0) > 2 * 864e5) return;
+    const dr = JSON.parse(v.json); if (!dr || !(dr.itens || []).length || loadDraft()) return;
+    localStorage.setItem('tc-draft-'+S.me, JSON.stringify(dr)); schedule();
+  } catch(e){}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && S.draftTm) draftNuvem(); });
+window.addEventListener('pagehide', () => { if (S.draftTm) draftNuvem(); });
 // planilha em andamento: fica guardada no aparelho e volta sozinha se o app for atualizado ou fechado
 function savePlanState(){
   if (!S.planChecked || !S.me) return;
