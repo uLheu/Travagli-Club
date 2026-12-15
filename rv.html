@@ -347,7 +347,7 @@ class Ref {
   async set(d){
     await sessionReady;
     const { error } = await sb.from('docs').upsert({ path: this.path, data: d });
-    if (error) throw error;
+    if (error){ errGrava(this.path, error); throw error; }
   }
   async update(patch){
     const cur = await this.get();
@@ -364,6 +364,8 @@ class Ref {
 }
 
 const DB = { collection: p => new Col(p), doc: p => new Ref(p) };
+// guarda os últimos erros de gravação (para o diagnóstico em Mais)
+function errGrava(path, e){ try { const l = JSON.parse(localStorage.getItem('tc-errs') || '[]'); l.unshift({t:Date.now(), p:path, m:((e && (e.code ? e.code+' ' : '')) || '')+((e && e.message) || String(e))}); localStorage.setItem('tc-errs', JSON.stringify(l.slice(0, 15))); } catch(_){} }
 
 async function currentUser(){ const s = await sessionReady; return s && s.user; }
 async function isOwnerId(id){
@@ -1649,6 +1651,40 @@ function trocarSenha(){
   }});
   sheet('Criar ou trocar senha', el('div',{}, el('p',{class:'mut', style:'margin-top:0', text:'Com a senha você entra direto, sem precisar do código no e-mail.'}), a, b, bt));
 }
+// testa de verdade se o app consegue gravar no banco e mostra o resultado (para mandar print aa Roberta)
+async function diagnostico(){
+  const out = el('div',{style:'font-size:14px;line-height:1.55'}, el('p',{class:'mut', text:'Testando…'}));
+  sheet('🩺 Verificar se está salvando', out);
+  const linhas = [];
+  const L = (ok, t) => linhas.push(el('div',{}, (ok === null ? '• ' : ok ? '✅ ' : '❌ ')+t));
+  try {
+    const s = (await sb.auth.getSession()).data.session;
+    L(!!s, s ? 'Logado como '+s.user.email : 'Não está logado');
+    if (s){
+      const uid = s.user.id;
+      L(null, 'Seu código: '+uid.slice(0, 8));
+      const o = await sb.from('docs').select('data').eq('path', 'config/owner').maybeSingle();
+      const dono = o.data && o.data.data && o.data.data.uid;
+      L(!o.error && dono === uid, o.error ? 'Erro ao ler o dono: '+o.error.message : (dono ? (dono === uid ? 'Você é a dona/o dono do app' : 'O dono do app é outra conta ('+String(dono).slice(0, 8)+')') : 'O app ainda não tem dono definido'));
+      L(null, 'No app aparece como dono: '+(S.isOwner ? 'sim' : 'não'));
+      const path = 'members/'+uid;
+      const r = await sb.from('docs').select('data').eq('path', path).maybeSingle();
+      const w1 = await sb.from('docs').upsert({path, data:{...((r.data && r.data.data) || {}), testeGrava:Date.now()}});
+      L(!w1.error, w1.error ? 'Não consegue gravar o próprio perfil: '+w1.error.message : 'Grava o próprio perfil');
+      if (S.isOwner){
+        const tp = 'fichas/'+uid+'/teste/diag';
+        const w2 = await sb.from('docs').upsert({path:tp, data:{t:Date.now()}});
+        L(!w2.error, w2.error ? 'Não consegue gravar em fichas/treinos: '+w2.error.message : 'Grava fichas e treinos');
+        if (!w2.error){ const r2 = await sb.from('docs').select('data').eq('path', tp).maybeSingle(); L(!!(r2.data), r2.data ? 'Lê de volta o que gravou' : 'Gravou mas não consegue ler de volta'); await sb.from('docs').delete().eq('path', tp); }
+      }
+    }
+  } catch(e){ L(false, 'Erro no teste: '+(e.message || e)); }
+  let errs = []; try { errs = JSON.parse(localStorage.getItem('tc-errs') || '[]'); } catch(_){}
+  if (errs.length){ linhas.push(el('div',{style:'margin-top:10px;font-weight:700', text:'Últimos erros ao salvar:'})); for (const x of errs.slice(0, 8)) linhas.push(el('div',{class:'mut', style:'font-size:12px', text:new Date(x.t).toLocaleString('pt-BR').slice(0, 17)+' · '+x.p+' · '+x.m})); }
+  else linhas.push(el('div',{class:'mut', style:'margin-top:10px', text:'Nenhum erro de gravação registrado neste aparelho.'}));
+  linhas.push(el('p',{class:'mut', style:'font-size:12px;margin-top:12px', text:'Tire um print desta tela e mande para a Roberta.'}));
+  out.replaceChildren(...linhas);
+}
 function abrirMais(){
   const leo = S.isOwner && !S.prev;
   const it = (ic, nome, fn, hl) => el('button',{class:'mais-it'+(hl ? ' hl' : ''), onclick:() => { closeSheet(); fn(); }}, el('i',{text:ic}), el('span',{text:nome}));
@@ -1660,7 +1696,7 @@ function abrirMais(){
   const nl = S.chat ? totalNaoLidas() : 0;
   if (leo) itens.push(it('💬','Mensagens'+(nl ? ' ('+nl+')' : ''), () => { S.chatWith = null; go('chat'); }, nl > 0), it('👁','Ver como aluno', () => escolherPreview()), it('📋','Planilhas', () => go('area')), it('🥗','Dietas avulsas', () => dietasLivres()), it('💾','Backup', () => fazerBackup()), it('📥','Importar mural e treinos antigos', () => importarMural()));
   else itens.push(it('💬','Falar com a Roberta'+(nl ? ' ('+nl+')' : ''), () => go('chat'), nl > 0), it('📋','Meu plano', () => go('area')), it('📓','Histórico', () => go('logbook')), it('📝','Anamnese', () => abrirAnamnese(S.me)));
-  itens.push(it('👤','Perfil', () => go('me')), it('🔑','Criar ou trocar senha', () => trocarSenha()));
+  itens.push(it('👤','Perfil', () => go('me')), it('🔑','Criar ou trocar senha', () => trocarSenha()), it('🩺','Verificar se está salvando', () => diagnostico()));
   if (S.prev) itens.push(it('🚪','Sair do modo aluno', () => sairPreview()));
   sheet('Tudo no Club', el('div',{class:'mais-grid'}, ...itens));
 }
