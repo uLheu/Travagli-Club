@@ -73,6 +73,36 @@
   .btn-como{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:8px;padding:7px 12px;border-radius:10px;border:1.5px solid var(--acc);background:rgba(31,159,227,.12);color:var(--acc2);font:700 15px system-ui,sans-serif;cursor:pointer}
   .btn-como:active{transform:scale(.98)}
   .btn-como-ic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;font-size:10px;padding-left:2px}
+  .aula{position:fixed;inset:0;z-index:15;background:var(--bg);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom))}
+  .aula-top{display:flex;align-items:center;gap:10px}
+  .aula-top .nm{flex:1;min-width:0;font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .aula-x{background:none;border:0;color:var(--tx);font-size:28px;line-height:1;padding:4px 8px}
+  .aula-tr{display:flex;gap:6px;overflow-x:auto;margin:10px 0 6px;padding-bottom:2px}
+  .aula-tr button{flex:none;border:1.5px solid var(--line);background:var(--card);color:var(--tx);border-radius:20px;padding:7px 14px;font:600 14px system-ui,sans-serif}
+  .aula-tr button.on{border-color:var(--acc);background:rgba(31,159,227,.16);color:var(--acc2)}
+  .aula-dots{display:flex;gap:4px;margin:6px 0 10px}
+  .aula-dots i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+  .aula-dots i.on{background:var(--acc)}
+  .aula-dots i.ok{background:rgba(31,159,227,.45)}
+  .aula-card{flex:1;overflow:auto;background:var(--card);border-radius:18px;padding:16px}
+  .aula-n{font-size:13px;font-weight:700;letter-spacing:1px;color:var(--mut);text-transform:uppercase}
+  .aula-ex{font-family:'Barlow Condensed',system-ui,sans-serif;font-size:34px;font-weight:700;line-height:1.08;margin:4px 0 2px}
+  .aula-pres{font-size:26px;font-weight:800;margin-top:12px}
+  .aula-sub{font-size:16px;color:var(--mut);margin-top:4px;line-height:1.4}
+  .aula-obs{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(245,176,65,.12);color:#f5c26b;font-size:16px;line-height:1.4}
+  .aula-h{margin:18px 0 6px;font-size:13px;font-weight:700;letter-spacing:1px;color:var(--mut);text-transform:uppercase}
+  .aula-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+  .aula-sets div{background:var(--bg);border-radius:12px;padding:8px 6px;text-align:center}
+  .aula-sets b{display:block;font-size:24px;font-weight:800}
+  .aula-sets span{font-size:13px;color:var(--mut)}
+  .aula-best{margin-top:10px;font-size:16px}
+  .aula-best b{color:var(--acc2);font-size:20px}
+  .aula-nav{display:flex;gap:10px;margin-top:12px}
+  .aula-nav button{flex:1;padding:16px 10px;border-radius:14px;font:800 18px system-ui,sans-serif;border:0}
+  .aula-nav .ant{background:var(--card);color:var(--tx)}
+  .aula-nav .prox{background:var(--acc);color:#fff}
+  .aula-lista button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--bg);border:0;border-radius:12px;padding:12px;margin-top:6px;color:var(--tx);font:600 16px system-ui,sans-serif}
+  .aula-lista button i{font-style:normal;color:var(--mut);font-size:13px;min-width:20px}
   :root{
     --bg:#05070b; --card:#0d1219; --card2:#141b25; --line:#1f2a38;
     --tx:#eef3fb; --mut:#7f8ca0; --acc:#1f9fe3; --acc2:#6fd0ff; --danger:#ff5a6a; --ink:#fff;
@@ -3501,10 +3531,71 @@ function openFicha(id){
   S.fichaUnsub = S.db.collection('fichas/'+id+'/avs').onSnapshot(snap => { S.fichaAvs = snap.docs.map(d => normAv({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, e => console.warn(e));
   go('ficha');
 }
+// ---------- modo aula: o treino do aluno grande e claro, um exercício por vez, para usar no personal ----------
+function modoAula(uid){
+  const A = {uid, list:null, sessoes:null, ti:0, ei:0, lista:false, offs:[]};
+  const box = el('div',{class:'aula'}); document.body.append(box);
+  let lock = null;
+  const pedeTela = async () => { try { if (navigator.wakeLock && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch(e){} };
+  pedeTela(); const vis = () => { if (document.visibilityState === 'visible') pedeTela(); }; document.addEventListener('visibilitychange', vis);
+  const fechar = () => { for (const f of A.offs) try { f(); } catch(e){} document.removeEventListener('visibilitychange', vis); try { lock && lock.release(); } catch(e){} box.remove(); };
+  A.offs.push(S.db.collection('treinos/'+uid).onSnapshot(snap => { A.list = comLetra(snap.docs.map(d => ({id:d.id, ...d.data()}))).sort(byNome); desenha(); }, () => { A.list = []; desenha(); }));
+  A.offs.push(S.db.collection('sessoes/'+uid).onSnapshot(snap => { A.sessoes = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0)); desenha(); }, () => { A.sessoes = []; desenha(); }));
+  // última vez e maior carga do aluno neste exercício
+  const historico = ex => {
+    let ult = null, best = null;
+    for (const s of (A.sessoes || [])){
+      const it = (s.itens || []).find(i => i.ex === ex); if (!it) continue;
+      const ws = (it.sets || []).filter(x => !isWarm(x.t) && (x.r !== '' || x.kg !== ''));
+      if (!ws.length) continue;
+      if (!ult) ult = {date:s.date, sets:ws};
+      for (const x of ws){ const k = +x.kg || 0; if (k > 0 && (!best || k > best.kg)) best = {kg:k, r:x.r, date:s.date}; }
+    }
+    return {ult, best};
+  };
+  const desenha = () => {
+    const top = el('div',{class:'aula-top'}, avatar(uid), el('div',{class:'nm', text:'Aula · '+nick(uid)}), el('button',{class:'aula-x', text:'✕', 'aria-label':'Fechar', onclick:fechar}));
+    if (!A.list){ box.replaceChildren(top, el('div',{class:'empty', text:'Carregando o treino…'})); return; }
+    if (!A.list.length){ box.replaceChildren(top, el('div',{class:'empty'}, el('div',{class:'big', text:'📋'}), 'Esse aluno ainda não tem treino enviado.')); return; }
+    A.ti = Math.min(A.ti, A.list.length - 1);
+    const t = A.list[A.ti], itens = treinoItens(t.itens || []);
+    A.ei = Math.max(0, Math.min(A.ei, itens.length - 1));
+    const tabs = el('div',{class:'aula-tr'}, ...A.list.map((x, k) => el('button',{class:k === A.ti ? 'on' : '', text:rotuloT(x), onclick:() => { A.ti = k; A.ei = 0; A.lista = false; desenha(); }})));
+    if (!itens.length){ box.replaceChildren(top, tabs, el('div',{class:'aula-card'}, el('div',{class:'aula-sub', text:t.obs || 'Esse treino não tem exercícios.'}))); return; }
+    const dots = el('div',{class:'aula-dots'}, ...itens.map((_, k) => el('i',{class:k === A.ei ? 'on' : (k < A.ei ? 'ok' : '')})));
+    let card;
+    if (A.lista){
+      card = el('div',{class:'aula-card aula-lista'}, el('div',{class:'aula-h', style:'margin-top:0', text:'Todos os exercícios'}),
+        ...itens.map((it, k) => el('button',{onclick:() => { A.ei = k; A.lista = false; desenha(); }}, el('i',{text:String(k + 1)}), el('span',{style:'flex:1', text:it.nome || exNome(it.ex)}), el('span',{class:'mut', style:'font-size:14px', text:trabTxt(it)}))));
+    } else {
+      const it = itens[A.ei], h = historico(it.ex);
+      const sub = [it.uni ? 'Unilateral, reps por lado' : (MOB_LADO.has(it.ex) ? 'Cada lado' : ''), prepTxt(it) ? 'Antes: '+prepTxt(it) : '', it.desc ? 'Descanso '+it.desc : ''].filter(Boolean);
+      card = el('div',{class:'aula-card'},
+        el('div',{class:'aula-n', text:'Exercício '+(A.ei + 1)+' de '+itens.length}),
+        el('div',{class:'aula-ex', text:it.nome || exNome(it.ex)}),
+        EX_MIDIA[it.ex] ? el('button',{class:'btn-como', onclick:() => verComoFazer(it.ex)}, el('span',{class:'btn-como-ic', text:'▶'}), 'Ver como fazer') : null,
+        trabTxt(it) ? el('div',{class:'aula-pres', text:trabTxt(it)}) : null,
+        sub.length ? el('div',{class:'aula-sub', text:sub.join(' · ')}) : null,
+        it.prescr ? el('div',{class:'aula-obs', text:'📝 '+it.prescr}) : null,
+        el('div',{class:'aula-h', text:h.ult ? 'Última vez · '+fmtDate(h.ult.date) : 'Última vez'}),
+        h.ult ? el('div',{class:'aula-sets'}, ...h.ult.sets.map(x => el('div',{}, el('b',{text:(x.kg !== '' && x.kg != null ? x.kg : '–')+' kg'}), el('span',{text:(x.r !== '' && x.r != null ? x.r : '–')+(it.tempo ? ' s' : ' reps')})))) : el('div',{class:'aula-sub', text:'Ainda não fez esse exercício.'}),
+        h.best ? el('div',{class:'aula-best'}, 'Maior carga: ', el('b',{text:h.best.kg+' kg'}), h.best.r ? ' × '+h.best.r : '', el('span',{class:'mut', text:' ('+fmtDate(h.best.date)+')'})) : null,
+        (A.ei === 0 && t.obs) ? el('div',{class:'aula-obs', style:'margin-top:16px', text:'Obs. do treino: '+t.obs}) : null);
+    }
+    const nav = el('div',{class:'aula-nav'},
+      el('button',{class:'ant', text:A.lista ? '‹ Voltar' : '☰ Lista', onclick:() => { A.lista = !A.lista; desenha(); }}),
+      el('button',{class:'ant', text:'◀', style:'flex:.6', disabled:A.ei === 0 || A.lista ? true : null, onclick:() => { A.ei--; desenha(); }}),
+      el('button',{class:'prox', text:A.ei >= itens.length - 1 ? 'Fim ✓' : 'Próximo ▶', onclick:() => { if (A.lista){ A.lista = false; } else if (A.ei < itens.length - 1) A.ei++; else return fechar(); desenha(); }}));
+    box.replaceChildren(top, tabs, dots, card, nav);
+    card.scrollTop = 0;
+  };
+  desenha();
+}
 function fichaView(){
   const id = S.fichaUser; const wrap = el('div');
   wrap.append(el('button',{class:'link', text:'‹ Alunos', onclick:() => go('area')}));
   wrap.append(el('div',{class:'row', style:'margin:10px 0 12px'}, avatar(id), el('h2',{text:nick(id), style:'margin:0'})));
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin:0 0 12px;font-size:17px;padding:14px', text:'🏋️ Modo aula', onclick:() => modoAula(id)}));
   wrap.append(el('div',{class:'chips', style:'margin-bottom:14px'},
     el('button',{class:'chip'+(S.areaView==='edit'?' on':''), text:'✏️ Editar ficha', onclick:() => { S.areaView = 'edit'; render(); }}),
     el('button',{class:'chip'+(S.areaView==='prev'?' on':''), text:'👁 Ver como o aluno', onclick:() => { S.areaView = 'prev'; render(); }})));
