@@ -775,6 +775,8 @@ function guardaTela(){
   try { sessionStorage.setItem('tc-tela', JSON.stringify({tab:S.tab, viewUser:S.viewUser, fichaUser:S.fichaUser, dEd:S.dEd && !S.dEd.livre && S.dEd.uid, dLivre:S.dEd && S.dEd.livre && S.dEd.docId, rankCh:S.rankCh, feedGroup:S.feedGroup, y:Math.round(window.scrollY)})); } catch(e){}
 }
 function restaurarTela(){
+  if (S.isOwner){ let a; try { a = JSON.parse(localStorage.getItem('tc-aula') || 'null'); } catch(e){}
+    if (a && a.uid && Date.now() - (a.t || 0) < 4 * 3600e3 && S.members.has(a.uid)){ openFicha(a.uid); modoAula(a.uid, a.ti, a.ei, a.tid); return true; } }
   let v; try { v = JSON.parse(sessionStorage.getItem('tc-tela') || 'null'); } catch(e){}
   if (!v || !v.tab || v.tab === 'home') return false;
   if (v.rankCh) S.rankCh = v.rankCh; if (v.feedGroup) S.feedGroup = v.feedGroup;
@@ -3533,13 +3535,16 @@ function openFicha(id){
   go('ficha');
 }
 // ---------- modo aula: o treino do aluno grande e claro, um exercício por vez, para usar no personal ----------
-function modoAula(uid){
-  const A = {uid, list:null, sessoes:null, ti:0, ei:0, lista:false, offs:[]};
+function modoAula(uid, ti, ei, tid){
+  document.querySelectorAll('.aula').forEach(x => x.remove());
+  const A = {uid, list:null, sessoes:null, ti:+ti || 0, ei:+ei || 0, lista:false, offs:[], tid:tid || null};
+  // lembra onde parou: se atualizar a página ou fechar o app, volta para a mesma aula e exercício
+  const lembra = () => { try { localStorage.setItem('tc-aula', JSON.stringify({uid, ti:A.ti, ei:A.ei, tid:A.tid, t:Date.now()})); } catch(e){} };
   const box = el('div',{class:'aula'}); document.body.append(box);
   let lock = null;
   const pedeTela = async () => { try { if (navigator.wakeLock && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch(e){} };
   pedeTela(); const vis = () => { if (document.visibilityState === 'visible') pedeTela(); }; document.addEventListener('visibilitychange', vis);
-  const fechar = () => { for (const f of A.offs) try { f(); } catch(e){} document.removeEventListener('visibilitychange', vis); try { lock && lock.release(); } catch(e){} box.remove(); };
+  const fechar = () => { clearTimeout(A.tm); try { localStorage.removeItem('tc-aula'); } catch(e){} for (const f of A.offs) try { f(); } catch(e){} document.removeEventListener('visibilitychange', vis); try { lock && lock.release(); } catch(e){} box.remove(); };
   A.offs.push(S.db.collection('treinos/'+uid).onSnapshot(snap => { A.list = comLetra(snap.docs.map(d => ({id:d.id, ...d.data()}))).sort(byNome); desenha(); }, () => { A.list = []; desenha(); }));
   A.offs.push(S.db.collection('sessoes/'+uid).onSnapshot(snap => { A.sessoes = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0)); desenha(); }, () => { A.sessoes = []; desenha(); }));
   // última vez e maior carga do aluno neste exercício
@@ -3558,10 +3563,19 @@ function modoAula(uid){
     const top = el('div',{class:'aula-top'}, avatar(uid), el('div',{class:'nm', text:'Aula · '+nick(uid)}), el('button',{class:'aula-x', text:'✕', 'aria-label':'Fechar', onclick:fechar}));
     if (!A.list){ box.replaceChildren(top, el('div',{class:'empty', text:'Carregando o treino…'})); return; }
     if (!A.list.length){ box.replaceChildren(top, el('div',{class:'empty'}, el('div',{class:'big', text:'📋'}), 'Esse aluno ainda não tem treino enviado.')); return; }
-    A.ti = Math.min(A.ti, A.list.length - 1);
+    // volta para o treino em que estava (pelo id); se ele ainda não chegou na lista, espera um pouco antes de desistir
+    const achou = A.tid ? A.list.findIndex(x => x.id === A.tid) : -1;
+    if (A.tid && achou < 0){
+      A.t0 = A.t0 || Date.now();
+      if (Date.now() - A.t0 < 3000){ box.replaceChildren(top, el('div',{class:'empty', text:'Carregando o treino…'})); clearTimeout(A.tm); A.tm = setTimeout(desenha, 3100); return; }
+      A.tid = null; A.ti = 0; A.ei = 0;
+    }
+    if (achou >= 0) A.ti = achou;
+    A.ti = Math.max(0, Math.min(A.ti, A.list.length - 1));
     const t = A.list[A.ti], itens = treinoItens(t.itens || []);
     A.ei = Math.max(0, Math.min(A.ei, itens.length - 1));
-    const tabs = el('div',{class:'aula-tr'}, ...A.list.map((x, k) => el('button',{class:k === A.ti ? 'on' : '', text:rotuloT(x), onclick:() => { A.ti = k; A.ei = 0; A.lista = false; desenha(); }})));
+    A.tid = t.id; lembra();
+    const tabs = el('div',{class:'aula-tr'}, ...A.list.map((x, k) => el('button',{class:k === A.ti ? 'on' : '', text:rotuloT(x), onclick:() => { A.ti = k; A.tid = x.id; A.ei = 0; A.lista = false; desenha(); }})));
     if (!itens.length){ box.replaceChildren(top, tabs, el('div',{class:'aula-card'}, el('div',{class:'aula-sub', text:t.obs || 'Esse treino não tem exercícios.'}))); return; }
     const dots = el('div',{class:'aula-dots'}, ...itens.map((_, k) => el('i',{class:k === A.ei ? 'on' : (k < A.ei ? 'ok' : '')})));
     let card;
