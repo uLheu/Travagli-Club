@@ -4605,7 +4605,16 @@ async function sendTreino(uid, d){
 function beginLog(tr){
   if (S.prev) return withPrev(() => startLogFromAssigned(tr));
   const pend = (S.draft && S.draftKind !== 'coach') ? S.draft : loadDraft();
-  if (pend && (pend.itens || []).length) return confirmSheet('Começar um treino novo?', 'Você tem um treino em andamento que ainda não foi salvo. Ele será descartado.', () => { clearDraft(); startLogFromAssigned(tr); }, 'Começar novo');
+  const continuar = () => { S.draft = pend; S.draftKind = 'log'; closeSheet(); go('logsess'); };
+  if (pend && (pend.itens || []).length){
+    // mesmo treino que já está em andamento: só continua, com tudo que já foi anotado
+    if (tr && tr.id && pend.treinoId === tr.id) return continuar();
+    return sheet('Você tem um treino em andamento', el('div',{},
+      el('p',{class:'mut', style:'line-height:1.5', text:'"'+(pend.nome || 'Treino')+'" ainda não foi salvo. As cargas que você anotou continuam guardadas.'}),
+      el('button',{class:'btn', style:'width:100%', text:'▶ Continuar o treino em andamento', onclick:continuar}),
+      el('div',{style:'height:8px'}),
+      el('button',{class:'btn ghost', style:'width:100%', text:'Descartar e começar '+(tr ? rotulo(tr) : 'outro'), onclick:() => { closeSheet(); clearDraft(); startLogFromAssigned(tr); }})));
+  }
   startLogFromAssigned(tr);
 }
 // treino feito antes, reaproveitado: mesmos exercícios e mesmo número de séries de trabalho
@@ -5538,9 +5547,21 @@ function sessionView(){
       r: s.r === '' || s.r == null ? null : Number(s.r),
       kg: s.kg === '' || s.kg == null ? null : Number(String(s.kg).replace(',', '.'))}))})).filter(i => i.sets.length);
     if (!itens.length){ toast('Preencha pelo menos uma série'); return; }
-    const data = {date:d.date, ts:Date.now(), itens, nome: d.nome || null, ...(d.treinoId ? {treinoId:d.treinoId} : {}), ...(d.inicio ? {duracaoMin: Math.max(1, Math.round((Date.now() - d.inicio)/60000))} : {})};
-    const saved = await w(() => S.db.doc('sessoes/'+S.me+'/'+d.id).set(data), 'Treino salvo ✓');
-    if (saved){ S.draft = null; clearDraft(); go('logbook'); }
+    // salvou o mesmo treino há pouco (no mesmo dia)? junta no mesmo registro em vez de criar outro
+    let ult = null; try { ult = JSON.parse(localStorage.getItem('tc-ultsess-'+S.me) || 'null'); } catch(e){}
+    const recente = x => x && x.id !== d.id && x.treinoId === d.treinoId && x.date === d.date && Date.now() - (x.ts || 0) < 4 * 3600e3;
+    const ant = d.treinoId ? ((S.sessoes || []).find(recente) || (recente(ult) ? ult : null)) : null;
+    let itensF = itens, inicio = d.inicio;
+    if (ant){
+      const novos = new Map(itens.map(i => [i.ex, i]));
+      itensF = (ant.itens || []).map(i => novos.get(i.ex) || i);
+      for (const i of itens) if (!(ant.itens || []).some(x => x.ex === i.ex)) itensF.push(i);
+      const iniAnt = (ant.ts || 0) - ((ant.duracaoMin || 0) * 60000);
+      if (iniAnt && (!inicio || iniAnt < inicio)) inicio = iniAnt;
+    }
+    const data = {date:d.date, ts:Date.now(), itens:itensF, nome: d.nome || null, ...(d.treinoId ? {treinoId:d.treinoId} : {}), ...(inicio ? {duracaoMin: Math.max(1, Math.round((Date.now() - inicio)/60000))} : {})};
+    const saved = await w(() => S.db.doc('sessoes/'+S.me+'/'+(ant ? ant.id : d.id)).set(data), 'Treino salvo ✓');
+    if (saved){ try { localStorage.setItem('tc-ultsess-'+S.me, JSON.stringify({id:ant ? ant.id : d.id, ...data})); } catch(e){} S.draft = null; clearDraft(); go('logbook'); }
   }}));
   wrap.append(el('button',{class:'link', style:'display:block;margin:16px auto 90px;color:var(--mut)', text:'Descartar este treino', onclick:() => confirmSheet('Descartar o treino?', 'O que você anotou hoje e ainda não salvou será perdido.', () => { S.draft = null; clearDraft(); go('logbook'); }, 'Descartar')}));
   return wrap;
