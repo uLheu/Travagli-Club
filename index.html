@@ -2875,6 +2875,107 @@ async function marcarRefeicao(D, r){
 }
 
 
+// ---------- PDF da planilha de corrida (com a logo) ----------
+function cxSegs(t){ // mesmos pedaços do gráfico do treino: [{d (s), z, rec}]
+  const out = [], seg = (d, z, rec) => out.push({d:Math.max(d, 20), z, rec:!!rec});
+  const zDe = tr => paceSeg(tr.pace) ? (paceSeg(tr.pace) <= 285 ? 5 : paceSeg(tr.pace) <= 315 ? 4 : paceSeg(tr.pace) <= 350 ? 3 : 2) : (+tr.z || 2);
+  for (const tr of (t.trechos || [])){
+    const z = zDe(tr);
+    if (CX_REP.has(tr.k)){ const one = cxCalc({...tr, rep:1}).seg, rep = Math.max(1, +tr.rep || 1), r1 = tr.rm === 'm' ? +tr.rv/1000*CX_Z[1][2] : +tr.rv*60;
+      for (let k = 0; k < rep; k++){ seg(one, z); if (k < rep-1 && r1) seg(r1, 1, true); } }
+    else if (tr.k === 'prog'){ const tot = cxCalc(tr).seg, z2 = +tr.z2 || 4, n = Math.max(1, z2 - z + 1); for (let k = 0; k < n; k++) seg(tot/n, Math.min(5, z + k)); }
+    else if (tr.k === 'cont' && +tr.fv){ const tot = cxCalc(tr).seg, fim = Math.min(tot, cxCalc({k:'cont', m:tr.fm || 'km', v:tr.fv, z:tr.fz || 3}).seg); seg(tot - fim, z); seg(fim, +tr.fz || 3); }
+    else seg(cxCalc(tr).seg, z);
+  }
+  return out;
+}
+async function gerarPdfCorrida(lista, nomeAluno, verTudo){
+  const trs = (lista || []).filter(t => tipoT(t) === 'cardio' && (verTudo || !t.liberaEm || t.liberaEm <= today()));
+  if (!trs.length){ toast('Nenhum treino de corrida para colocar no PDF.'); return; }
+  toast('Gerando o PDF…');
+  try { await document.fonts.ready; } catch(e){}
+  let logo = null; try { logo = await loadImg('img/logo1.png'); } catch(e){}
+  const PW = 595.28, PH = 841.89, K = 2.6, M = 34, AZ = '#1593d0', AZE = '#0b2238', TX = '#14202e', CI = '#6b7785', LW = PW - 2*M;
+  const FF = 'Inter, "Helvetica Neue", Arial, sans-serif';
+  const meio = document.createElement('canvas').getContext('2d');
+  const fnt = (c, peso, tam) => { c.font = peso+' '+tam+'px '+FF; };
+  const quebra = (txt, peso, tam, larg) => { fnt(meio, peso, tam); const out = []; let lin = '';
+    for (const p of String(txt || '').split(/\s+/)){ const t = lin ? lin+' '+p : p; if (meio.measureText(t).width > larg && lin){ out.push(lin); lin = p; } else lin = t; } if (lin) out.push(lin); return out.length ? out : ['']; };
+  const corZ = z => z >= 4 ? '#e5484d' : z === 3 ? '#f5a524' : '#30a46c';
+  // agrupa por semana ("S3 · T1 · ..." ou pela data de liberação)
+  const semDe = t => { const m = /^S(\d+)\s*·\s*/.exec(t.nome || ''); return m ? +m[1] : null; };
+  const ord = [...trs].sort((a, b) => (semDe(a) ?? 999) - (semDe(b) ?? 999) || (a.liberaEm || '').localeCompare(b.liberaEm || '') || (a.nome || '').localeCompare(b.nome || ''));
+  const grupos = []; for (const t of ord){ const k = semDe(t) != null ? 'S'+semDe(t) : (t.liberaEm || 'x'); let g = grupos.find(x => x.k === k); if (!g){ g = {k, sem:semDe(t), lib:t.liberaEm || '', itens:[]}; grupos.push(g); } g.itens.push(t); if (t.liberaEm && (!g.lib || t.liberaEm < g.lib)) g.lib = t.liberaEm; }
+  const blocos = [];
+  // legenda dos ritmos usados
+  const zs = [...new Set(trs.flatMap(t => (t.trechos || []).flatMap(tr => tr.pace ? [] : [tr.z || 2, ...(tr.k === 'prog' ? [tr.z2 || 4] : []), ...(tr.k === 'cont' && +tr.fv ? [tr.fz || 3] : [])])))].filter(z => z > 1).sort();
+  if (zs.length){ const ls = zs.map(z => ({z, l:quebra(cxZTxt(z)[0].toUpperCase()+cxZTxt(z).slice(1)+': '+CX_SENTE[z], 500, 9.5, LW - 44)}));
+    const h = 36 + ls.reduce((a, x) => a + x.l.length*13 + 3, 0) + 14;
+    blocos.push({h, draw:(c, y) => { c.fillStyle = '#f3f8fc'; rr(c, M, y, LW, h - 10, 10); c.fill();
+      fnt(c, 800, 11.5); c.fillStyle = TX; c.fillText('Como saber o ritmo', M + 14, y + 22); let yy = y + 40;
+      for (const x of ls){ c.fillStyle = corZ(x.z); c.beginPath(); c.arc(M + 19, yy - 3.5, 4, 0, 7); c.fill(); fnt(c, 500, 9.5); c.fillStyle = '#3a4654'; x.l.forEach((t, i) => c.fillText(t, M + 30, yy + i*13)); yy += x.l.length*13 + 3; } }}); }
+  for (const g of grupos){
+    const alivio = g.itens.some(t => /recupera/i.test(t.nome || '')), km = g.itens.reduce((a, t) => a + cxTot(t).km, 0);
+    blocos.push({h:34, cab:true, draw:(c, y) => { c.fillStyle = alivio ? '#f5a524' : AZE; rr(c, M, y, LW, 24, 7); c.fill();
+      fnt(c, 800, 11); c.fillStyle = '#fff'; c.fillText((g.sem != null ? 'SEMANA '+g.sem : g.lib ? 'A PARTIR DE '+fmtDate(g.lib) : 'TREINOS')+(alivio ? '  ·  RECUPERAÇÃO' : ''), M + 12, y + 16);
+      c.textAlign = 'right'; fnt(c, 600, 9.5); c.fillText([g.sem != null && g.lib ? 'a partir de '+fmtDate(g.lib) : '', '≈ '+fmt(km, 1)+' km na semana'].filter(Boolean).join('  ·  '), M + LW - 12, y + 16); c.textAlign = 'left'; }});
+    for (const t of g.itens){
+      const tot = cxTot(t), nome = String(t.nome || 'Treino').replace(/^S\d+\s*·\s*/, '').replace(/\s*\(recuperação\)/i, '');
+      const lin = (t.trechos || []).map(tr => ({tag:(CX_K.find(k => k[0] === tr.k) || ['',''])[1], l:quebra(cxTrTxt(tr), 500, 9.5, LW - 150)}));
+      const h = 62 + lin.reduce((a, x) => a + x.l.length*12.5 + 4, 0) + 12;
+      blocos.push({h, draw:(c, y) => {
+        c.fillStyle = '#fff'; c.strokeStyle = '#dce6ef'; c.lineWidth = .8; rr(c, M, y, LW, h - 8, 10); c.fill(); c.stroke();
+        c.strokeStyle = '#9fb3c6'; c.lineWidth = 1; rr(c, M + 12, y + 11, 12, 12, 3); c.stroke();
+        fnt(c, 800, 12); c.fillStyle = TX; c.fillText(nome, M + 32, y + 21.5);
+        c.textAlign = 'right'; fnt(c, 700, 10); c.fillStyle = AZ; c.fillText('≈ '+fmt(tot.km, 1)+' km · '+fmtDur(tot.seg), M + LW - 12, y + 21.5); c.textAlign = 'left';
+        // gráfico: largura = tempo, altura = intensidade
+        const segs = cxSegs(t), sd = segs.reduce((a, x) => a + x.d, 0) || 1, gx = M + 12, gw = LW - 24, base = y + 46; let x = gx;
+        for (const sg of segs){ const ww = Math.max(1.5, gw * sg.d / sd - 1.2), hh = sg.rec ? 4 : 3 + sg.z*3; c.fillStyle = sg.rec ? '#dce6ef' : corZ(sg.z); rr(c, x, base - hh, ww, hh, Math.min(1.5, ww/2)); c.fill(); x += gw * sg.d / sd; }
+        let yy = y + 64;
+        for (const ln of lin){ fnt(c, 700, 8); const tw = c.measureText(ln.tag.toUpperCase()).width + 12; c.fillStyle = '#f1f4f7'; rr(c, M + 12, yy - 9.5, Math.min(tw, 120), 14, 7); c.fill(); c.fillStyle = CI; c.fillText(ln.tag.toUpperCase(), M + 18, yy);
+          fnt(c, 500, 9.5); c.fillStyle = TX; ln.l.forEach((s2, i) => c.fillText(s2, M + 138, yy + i*12.5)); yy += ln.l.length*12.5 + 4; }
+      }});
+    }
+  }
+  const obs = [...new Set(trs.map(t => String(t.obs || '').trim()).filter(Boolean))].sort((a, b) => a.length - b.length);
+  if (obs.length){ const ls2 = []; for (const o of obs.slice(-1)) for (const t of o.split('\n')) ls2.push(...quebra(t, 400, 9.5, LW - 26));
+    const h = 40 + ls2.length*13 + 16;
+    blocos.push({h, draw:(c, y) => { c.fillStyle = '#fff7e6'; rr(c, M, y, LW, h - 10, 10); c.fill(); c.fillStyle = '#f59e0b'; rr(c, M, y, 4, h - 10, 2); c.fill();
+      fnt(c, 800, 12); c.fillStyle = TX; c.fillText('Orientações', M + 14, y + 24); fnt(c, 400, 9.5); c.fillStyle = '#3a4654'; ls2.forEach((t, i) => c.fillText(t, M + 14, y + 42 + i*13)); }}); }
+  // paginação (o título da semana não fica sozinho no fim da página)
+  const paginas = []; let atual = null, y = 0; const TOPO1 = 140, TOPO = 66, RODAPE = 40;
+  const nova = () => { atual = []; paginas.push(atual); y = paginas.length === 1 ? TOPO1 : TOPO; };
+  nova();
+  blocos.forEach((b, i) => { const prox = b.cab && blocos[i+1] ? blocos[i+1].h : 0;
+    if (y + b.h + prox > PH - RODAPE && atual.length) nova(); atual.push({b, y}); y += b.h; });
+  const sems = grupos.filter(g => g.sem != null), periodo = sems.length ? sems.length+(sems.length === 1 ? ' semana' : ' semanas')+' · '+trs.length+' treinos' : trs.length+(trs.length === 1 ? ' treino' : ' treinos');
+  const imgs = [];
+  for (let i = 0; i < paginas.length; i++){
+    const cv = document.createElement('canvas'); cv.width = Math.round(PW*K); cv.height = Math.round(PH*K);
+    const c = cv.getContext('2d'); c.scale(K, K); c.fillStyle = '#fff'; c.fillRect(0, 0, PW, PH); c.textBaseline = 'alphabetic';
+    if (i === 0){
+      const gr = c.createLinearGradient(0, 0, PW, 0); gr.addColorStop(0, '#071423'); gr.addColorStop(1, '#0f3352'); c.fillStyle = gr; c.fillRect(0, 0, PW, 118);
+      if (logo){ const lh = 86, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 4, 16, lw, lh); }
+      c.textAlign = 'right'; fnt(c, 800, 21); c.fillStyle = '#fff'; c.fillText('PLANILHA DE CORRIDA', PW - M, 52);
+      fnt(c, 600, 13); c.fillStyle = '#7fd0f5'; c.fillText(nomeAluno || '', PW - M, 72);
+      fnt(c, 500, 9); c.fillStyle = '#9fb3c6'; c.fillText(periodo+' · gerado em '+fmtDate(today()), PW - M, 90); c.textAlign = 'left';
+    } else {
+      c.fillStyle = '#071423'; c.fillRect(0, 0, PW, 46);
+      if (logo){ const lh = 34, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 2, 6, lw, lh); }
+      c.textAlign = 'right'; fnt(c, 700, 10.5); c.fillStyle = '#fff'; c.fillText('PLANILHA DE CORRIDA'+(nomeAluno ? ' · '+nomeAluno : ''), PW - M, 28); c.textAlign = 'left';
+    }
+    for (const {b, y: by} of paginas[i]) b.draw(c, by);
+    c.strokeStyle = '#e3eaf1'; c.lineWidth = .8; c.beginPath(); c.moveTo(M, PH - 30); c.lineTo(PW - M, PH - 30); c.stroke();
+    fnt(c, 600, 8.5); c.fillStyle = CI; c.fillText('Travagli Personal · Léo Travagli', M, PH - 16);
+    c.textAlign = 'center'; c.fillText('☐ marque cada treino feito', PW/2, PH - 16);
+    c.textAlign = 'right'; c.fillText('Página '+(i + 1)+' de '+paginas.length, PW - M, PH - 16); c.textAlign = 'left';
+    const url = cv.toDataURL('image/jpeg', .92), bin = atob(url.split(',')[1]), bytes = new Uint8Array(bin.length);
+    for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+    imgs.push({bytes, w:cv.width, h:cv.height});
+  }
+  entregarPdf(pdfDeJpegs(imgs), 'Planilha de corrida - '+(nomeAluno || 'Travagli')+'.pdf');
+}
+
 // ---------- relatório mensal do aluno (PDF com a logo) ----------
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 function relatorioSheet(uid){
@@ -3711,6 +3812,7 @@ function fichaView(){
       el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Hyrox', onclick:() => openHx(id, null)}),
       el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Cardio', onclick:() => openCx(id, null)})),
     el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'🏃 Planilha de corrida por distância (ex.: 5 km)', onclick:() => cxGeradorSheet(id)}),
+    trs.some(t => tipoT(t) === 'cardio') ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'📄 PDF da planilha de corrida', onclick:() => gerarPdfCorrida(trs, nick(id), true)}) : null,
     el('div',{class:'row', style:'gap:8px;margin-top:8px'},
       el('button',{class:'btn ghost sm', style:'flex:1', text:'📈 Logbook e progresso', onclick:() => { S.progFor = id; go('progresso'); }}),
       el('button',{class:'btn ghost sm', style:'flex:1', text:'📊 Relatório do mês', onclick:() => relatorioSheet(id)})),
@@ -5273,6 +5375,7 @@ function treinosAluno(wrap, lista, sessoes){
   wrap.append(abasTipo(tab, k => { S.trTab = k; render(); }));
   const doTipo = lista.filter(t => tipoT(t) === tab);
   if (tab === 'cardio') wrap.append(cxSemana(sessoes || []));
+  if (tab === 'cardio' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar a planilha em PDF', onclick:() => gerarPdfCorrida(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (!doTipo.length){
     wrap.append(el('div',{class:'card pad mut', style:'margin-bottom:12px', text: tab === 'musc' ? 'O Léo ainda não montou seu treino de musculação.' : 'Nenhum treino de '+TIPO_INFO[tab][1]+' por enquanto.'}));
   }
