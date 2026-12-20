@@ -4694,6 +4694,8 @@ const HX_EST = [
   ['thruster','Thruster','reps',10], ['afundo','Afundo caminhando','m',50],
   ['air-squat','Air squat','reps',10], ['slam-ball','Slam ball','reps',15], ['slam-ombro','Slam ball over shoulder','reps',12], ['goblet','Goblet squat','reps',10],
   ['box-step-over','Box step over','reps',15], ['box-step-up','Box step up com halteres','reps',12], ['devil-press','Devil press','reps',8], ['db-snatch','Snatch com halter','reps',10],
+  ['flexao','Flexão de braço','reps',10], ['mountain','Mountain climber','reps',20], ['kb-terra','Terra com kettlebell','reps',12], ['pular-corda','Pular corda','reps',50],
+  ['battle-rope','Corda naval','s',30], ['prancha','Prancha','s',30], ['sandbag-clean','Sandbag clean (chão ao ombro)','reps',10],
   ['descanso','Descanso','s',60], ['outro','Outro (escrever)','reps',10]
 ];
 // papel do bloco dentro do treino (estrutura: aquecimento → engine / força → flow → finalizador)
@@ -4749,6 +4751,82 @@ function hxPlanoAdaptacao(){
     {papel:'forca', nome:'Bloco 2', fmt:'voltas', n:4, desc:90, itens:[I('skierg', 250, 'm'), I('farmers', 40, 'm', 'pesado'), I('bike', 2.5, 'min'), I('slam-ball', 15, 'reps'), I('box-step-up', 12, 'reps')]},
     {papel:'final', nome:'Finalizador', fmt:'amrap', min:8, itens:[I('burpee', 8, 'reps'), I('wall-balls', 10, 'reps'), I('slam-ball', 10, 'reps'), I('thruster', 10, 'reps', 'kettlebell')]}]};
   return [t1, t2].map((t, i) => ({tipo:'hyrox', div, obs, itens:[], pasta:'Hyrox · Semana 1 Adaptação', ts:Date.now() + i, ...t}));
+}
+// treinos base de Hyrox por nível (iniciante, intermediário, avançado) — vão para a biblioteca
+function hxTreinosBase(){
+  const B = (papel, nome, fmt, x, itens) => ({papel, nome, fmt, ...x, itens:itens.map(([e, q, u, kg]) => ({e, q, u:u || hxEst(e)[2], kg:kg || ''}))});
+  const SUB = '\nSem trenó: empurrar/puxar anilha ou caixa no chão liso. Sem SkiErg: troque pelo remo ou pela bike na mesma duração.';
+  const N = {
+    'Iniciante': {rpe:'6–7', obs:'Base iniciante: aprender a técnica das estações e criar fôlego. Ritmo em que dá para falar frases curtas (RPE 6–7). Cargas leves: qualidade do movimento antes de velocidade. Use todo o descanso.'+SUB, T:[
+      ['Engine + técnica dos ergômetros', 'Engine + técnica', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['bike',2,'min'],['air-squat',10],['mountain',20]]),
+        B('engine','Bloco principal','voltas',{n:4, desc:90}, [['skierg',250],['remo',250],['air-squat',15]]),
+        B('flow','HYROX Flow','voltas',{n:3, desc:60}, [['corrida',400],['wall-balls',10,'','3'],['farmers',40,'','2×8']]),
+        B('final','Finalizador','amrap',{min:6}, [['wall-balls',8,'','3'],['burpee',5],['air-squat',10]])]],
+      ['Força resistente (pernas)', 'Força resistente', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['remo',300],['goblet',10,'','8'],['afundo',20]]),
+        B('forca','Bloco principal','voltas',{n:4, desc:90}, [['goblet',12,'','12'],['afundo',20],['kb-swing',15,'','12'],['farmers',40,'','2×12']]),
+        B('forca','Bloco 2','voltas',{n:3, desc:60}, [['box-step-up',10,'','leve'],['slam-ball',12,'','6'],['bike',1,'min']]),
+        B('final','Core','voltas',{n:3, desc:30}, [['prancha',30],['mountain',20]])]],
+      ['Corrida + estações', 'Corrida comprometida', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['corrida',400],['air-squat',10],['burpee',5]]),
+        B('comp','Corrida comprometida','rounds',{n:4, desc:90}, [['corrida',400],['wall-balls',12,'','3'],['corrida',400],['remo',250]]),
+        B('flow','HYROX Flow','voltas',{n:2, desc:120}, [['skierg',250],['farmers',50,'','2×10'],['afundo',20]])]],
+      ['Circuito das 8 estações', 'Simulado', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['bike',2,'min'],['air-squat',10],['flexao',8]]),
+        B('flow','Circuito HYROX (versão curta)','voltas',{n:2, desc:180}, [['skierg',250],['sled-push',12.5,'','leve'],['sled-pull',12.5,'','leve'],['bbj',10],['remo',250],['farmers',50,'','2×10'],['lunges',20,'','sem carga'],['wall-balls',20,'','3']])]],
+      ['EMOM + engine', 'Misto', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['skierg',200],['goblet',8,'','8'],['burpee',5]]),
+        B('engine','EMOM (1 exercício por minuto, alternando)','emom',{min:12}, [['kb-swing',12,'','12'],['air-squat',15],['skierg',150]]),
+        B('engine','Bloco 2','voltas',{n:3, desc:90}, [['bike',2,'min'],['remo',300]]),
+        B('final','Finalizador','amrap',{min:6}, [['slam-ball',10,'','6'],['box-step-over',10],['burpee',5]])]]]},
+    'Intermediário': {rpe:'7–8', obs:'Base intermediária: mais volume e corrida com as pernas já cansadas, como na prova. RPE 7–8: respiração forte, mas ritmo sustentável. Cargas moderadas (um pouco abaixo da prova).'+SUB, T:[
+      ['Corrida comprometida', 'Corrida comprometida', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['corrida',400],['skierg',250],['air-squat',15],['burpee',8]]),
+        B('comp','Corrida comprometida','rounds',{n:5, desc:60}, [['corrida',800],['wall-balls',20,'','4–6']]),
+        B('final','Finalizador','amrap',{min:8}, [['bbj',10],['slam-ball',12,'','8'],['mountain',20]])]],
+      ['Força resistente (estações)', 'Força resistente', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['remo',400],['goblet',10,'','12'],['afundo',20]]),
+        B('forca','Bloco principal','voltas',{n:4, desc:60}, [['sled-push',25,'','moderado'],['lunges',20,'','10'],['farmers',60,'','2×16'],['wall-balls',15,'','4–6']]),
+        B('forca','Bloco 2','voltas',{n:3, desc:60}, [['kb-swing',20,'','16'],['box-step-up',12,'','2×10'],['slam-ombro',10,'','20']]),
+        B('final','Finalizador','inter',{n:8, trab:30, desc:15}, [['bike',30,'s']])]],
+      ['Engine nos ergômetros', 'Engine + técnica', [
+        B('aquec','Aquecimento','voltas',{n:1}, [['bike',3,'min'],['skierg',300],['remo',300]]),
+        B('engine','Bloco principal','voltas',{n:4, desc:60}, [['skierg',500],['remo',500]]),
+        B('engine','Bloco 2','rounds',{n:4, desc:60}, [['corrida',400],['bike',1,'min']]),
+        B('final','Finalizador','amrap',{min:6}, [['wall-balls',10,'','4–6'],['burpee',8]])]],
+      ['Mini simulado (meia prova)', 'Simulado', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['corrida',400],['wall-balls',10,'','4'],['bbj',5]]),
+        B('flow','Meia prova por tempo','tempo',{}, [['corrida',500],['skierg',500],['corrida',500],['sled-push',25,'','moderado'],['corrida',500],['sled-pull',25,'','moderado'],['corrida',500],['bbj',40],['corrida',500],['remo',500],['corrida',500],['farmers',100,'','2×16'],['corrida',500],['lunges',50,'','10'],['corrida',500],['wall-balls',50,'','4–6']])]],
+      ['EMOM misto + chipper', 'Misto', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['skierg',250],['kb-swing',10,'','12'],['burpee',5]]),
+        B('engine','EMOM (alternando)','emom',{min:16}, [['skierg',200],['kb-swing',15,'','16'],['bbj',8],['wall-balls',15,'','4–6']]),
+        B('final','Chipper por tempo','tempo',{}, [['remo',500],['goblet',30,'','16'],['farmers',100,'','2×16'],['slam-ball',30,'','8'],['corrida',800]])]]]},
+    'Avançado': {rpe:'8–9', obs:'Base avançada: volume e cargas perto da prova, transições rápidas e corrida forte depois das estações. RPE 8–9. "Carga de prova" = o peso da categoria do aluno (Open/Pro).'+SUB, T:[
+      ['Corrida comprometida pesada', 'Corrida comprometida', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['corrida',600],['skierg',300],['air-squat',15],['bbj',10]]),
+        B('comp','Corrida comprometida','rounds',{n:6, desc:60}, [['corrida',1000],['wall-balls',25,'','carga de prova']]),
+        B('final','Finalizador','tempo',{}, [['farmers',200,'','carga de prova'],['lunges',50,'','carga de prova']])]],
+      ['Força resistente (estações pesadas)', 'Força resistente', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['remo',500],['goblet',10,'','16'],['sandbag-clean',6,'','leve']]),
+        B('forca','Bloco principal','voltas',{n:4, desc:90}, [['sled-push',50,'','carga de prova'],['sled-pull',50,'','carga de prova'],['lunges',50,'','carga de prova'],['farmers',100,'','carga de prova']]),
+        B('final','EMOM (alternando)','emom',{min:10}, [['wall-balls',15,'','carga de prova'],['bbj',10]])]],
+      ['Engine no limiar', 'Engine + técnica', [
+        B('aquec','Aquecimento','voltas',{n:1}, [['bike',3,'min'],['skierg',500],['corrida',400]]),
+        B('engine','Bloco principal','voltas',{n:3, desc:120}, [['skierg',1000],['remo',1000],['corrida',1000]]),
+        B('final','Finalizador','inter',{n:8, trab:20, desc:10}, [['bike',20,'s']])]],
+      ['Simulado 75%', 'Simulado', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['corrida',400],['skierg',250],['wall-balls',10,'','carga de prova'],['bbj',5]]),
+        {papel:'flow', nome:'Simulado 75% da prova', ...hxSimulado('Women Open', 75), itens:hxSimulado('Women Open', 75).itens.map(it => ({...it, kg:it.kg ? 'carga de prova' : ''}))}]],
+      ['Transições de prova', 'Misto', [
+        B('aquec','Aquecimento','voltas',{n:2}, [['corrida',400],['devil-press',5,'','leve'],['box-jump',8]]),
+        B('flow','HYROX Flow','rounds',{n:4, desc:120}, [['corrida',1000],['sled-push',25,'','carga de prova'],['sled-pull',25,'','carga de prova'],['bbj',20],['wall-balls',25,'','carga de prova']]),
+        B('final','Finalizador','amrap',{min:10}, [['devil-press',8,'','2×15'],['box-jump',10],['db-snatch',10,'','22,5']])]]]}
+  };
+  const out = []; let ts = Date.now();
+  for (const [nivel, cfg] of Object.entries(N)) cfg.T.forEach(([nome, foco, blocos], k) =>
+    out.push({tipo:'hyrox', div:'', nome:nivel+' '+(k + 1)+' · '+nome, foco, rpe:cfg.rpe, blocos, obs:cfg.obs, itens:[], pasta:'Hyrox · Base '+nivel, ts:ts++}));
+  return out;
 }
 // resultado que o aluno anota em cada bloco
 const hxResTipo = b => b.fmt === 'amrap' ? 'amrap' : b.fmt === 'emom' ? 'emom' : 'tempo';
@@ -5235,6 +5313,8 @@ function libTipoView(wrap, tipo){
   wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:12px 0', text: tipo === 'hyrox' ? '＋ Novo treino de Hyrox' : '＋ Novo treino de cardio', onclick:() => tipo === 'hyrox' ? openHx(null, null, true) : openCx(null, null, true)}));
   if (tipo === 'hyrox' && !(S.biblio || []).some(t => t.pasta === 'Hyrox · Semana 1 Adaptação')) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'＋ Planilha base: Hyrox Semana 1 (Adaptação)', onclick:() => confirmSheet('Criar a planilha base?', 'Entram 2 treinos na biblioteca (Engine + técnica e Força resistente), na pasta "Hyrox · Semana 1 Adaptação". Depois é só ajustar e enviar para os alunos.', async () => {
     await w(async () => { for (const t of hxPlanoAdaptacao()) await S.db.doc('biblioteca/'+newId()).set(t); }, 'Planilha criada ✓'); S.libPasta = 'Hyrox · Semana 1 Adaptação'; }, 'Criar')}));
+  if (tipo === 'hyrox' && !(S.biblio || []).some(t => /^Hyrox · Base /.test(t.pasta || ''))) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'＋ Treinos base Hyrox (iniciante, intermediário e avançado)', onclick:() => confirmSheet('Criar os treinos base?', 'Entram 15 treinos na biblioteca: 5 iniciante, 5 intermediário e 5 avançado, cada nível na sua pasta. Depois é só ajustar e enviar para os alunos.', async () => {
+    await w(async () => { for (const t of hxTreinosBase()) await S.db.doc('biblioteca/'+newId()).set(t); }, 'Treinos criados ✓'); S.libPasta = 'Hyrox · Base Iniciante'; }, 'Criar')}));
   if (tipo === 'cardio') wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'🏃 Gerar planilha por distância (ex.: 5 km)', onclick:() => cxGeradorSheet(null)}));
   if (tipo === 'cardio' && !(S.biblio || []).some(t => t.pasta === 'Retorno à corrida (4 semanas)')) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'＋ Planilha base: Retorno à corrida (4 semanas)', onclick:() => confirmSheet('Criar a planilha base?', 'Entram 12 treinos na biblioteca (4 semanas × 3 treinos), na pasta "Retorno à corrida (4 semanas)". Depois é só ajustar e enviar para os alunos.', async () => {
     await w(async () => { for (const t of cxPlanoRetorno()) await S.db.doc('biblioteca/'+newId()).set(t); }, 'Planilha criada ✓'); S.libPasta = 'Retorno à corrida (4 semanas)'; }, 'Criar')}));
