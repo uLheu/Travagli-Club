@@ -4769,7 +4769,7 @@ const CX_Z = {1:['Z1','caminhada / trote',420], 2:['Z2','leve',375], 3:['Z3','mo
 const CX_SENTE = {1:'caminhada ou trote bem leve, só para soltar', 2:'consegue conversar durante toda a corrida', 3:'respiração controlada, só frases curtas', 4:'esforço alto, mas sem sprint', 5:'quase o máximo, só dá para falar uma palavra'};
 // tipos de trecho do treino de corrida
 const CX_K = [['aquec','Aquecimento'],['cont','Corrida contínua'],['prog','Progressivo'],['tiro','Tiros (intervalado)'],['fartlek','Fartlek'],['acel','Acelerações curtas'],['subida','Subidas'],['desaq','Volta à calma']];
-const CX_DICA = {aquec:'Começa caminhando e vai para o trote', cont:'Mesmo ritmo do começo ao fim (rodagem)', prog:'Começa leve e termina mais forte', tiro:'Distância ou tempo forte com recuperação entre as séries', fartlek:'Troca de ritmo por tempo: forte e leve, sem parar', acel:'Tiros curtos acelerando aos poucos (80–100 m); volta caminhando', subida:'Sobe forte e desce trotando', desaq:'Diminuir até normalizar a respiração'};
+const CX_DICA = {aquec:'Começa caminhando e vai para o trote', cont:'Mesmo ritmo do começo ao fim (rodagem)', prog:'Começa leve e termina mais forte', tiro:'Distância ou tempo forte com recuperação entre as séries', fartlek:'Troca de ritmo por tempo: forte e leve, sem parar', acel:'Corra 80–100 m começando leve e aumentando a velocidade até ficar rápido, sem dar tudo. Volte caminhando até onde começou e repita', subida:'Sobe forte e desce trotando', desaq:'Diminuir até normalizar a respiração'};
 const CX_REP = new Set(['tiro','fartlek','acel','subida']);
 const CX_MOD = ['Corrida','Caminhada','Bike','Remo','Esteira'];
 const paceSeg = p => { const m = String(p || '').match(/^(\d{1,2})[:'](\d{2})$/); return m ? +m[1]*60 + +m[2] : 0; };
@@ -4869,7 +4869,9 @@ function cxGerarPlano(o){
     const acel = Math.min(10, 4 + Math.round(4 * p)), acelM = p < 0.3 ? 80 : 100;
     const [rep, m, z, rv] = tiros[(sem - 1) % tiros.length];
     const treinos = [];
-    if (N >= 3) treinos.push({nome:'Leve + acelerações', trechos:[{...novoTrecho('cont'), v:leve}, {...novoTrecho('acel'), rep:alivio ? 4 : acel, v:acelM, rv:acelM}, novoTrecho('desaq')]});
+    if (N >= 3) treinos.push(o.iniciante
+      ? {nome:'Corrida leve', trechos:[{...novoTrecho('cont'), v:leve, nota:'ritmo de conversa: se não consegue falar, diminua'}, {...novoTrecho('desaq'), nota:'caminhando até normalizar a respiração'}]}
+      : {nome:'Leve + acelerações', trechos:[{...novoTrecho('cont'), v:leve}, {...novoTrecho('acel'), rep:alivio ? 4 : acel, v:acelM, rv:acelM}, novoTrecho('desaq')]});
     treinos.push({nome:'Intervalado', trechos:[{...novoTrecho('aquec'), v:1, nota:''}, {...novoTrecho('tiro'), rep:alivio ? Math.max(2, rep - 2) : rep, v:m, z:alivio ? 3 : z, rm:'m', rv}, {...novoTrecho('desaq'), m:'km', v:1, nota:''}]});
     if (N >= 4) treinos.push({nome:'Regenerativo', trechos:[{...novoTrecho('cont'), m:'min', v:alivio ? 25 : 30 + Math.round(10 * p), z:2, nota:'bem leve, só para soltar'}]});
     const finalForte = sem % 2 === 0 && !alivio ? (longo >= 8 ? 2 : 1) : 0;
@@ -4879,7 +4881,7 @@ function cxGerarPlano(o){
   return out;
 }
 function cxGeradorSheet(uid){
-  const o = {alvo:5, semanas:8, porSemana:3, base:'', inicio:1, comeca:today()};
+  const o = {alvo:5, semanas:8, porSemana:3, base:'', inicio:1, comeca:today(), iniciante:true};
   const box = el('div');
   const desenha = () => {
     const plano = cxGerarPlano(o);
@@ -4892,6 +4894,9 @@ function cxGeradorSheet(uid){
       el('label',{text:'Distância-alvo'}), chips([3,5,8,10,15,21], o.alvo, v => { o.alvo = v; }, ' km'),
       el('label',{text:'Semanas'}), chips([4,6,8,12], o.semanas, v => { o.semanas = v; }),
       el('label',{text:'Treinos por semana'}), chips([2,3,4], o.porSemana, v => { o.porSemana = v; }),
+      el('label',{text:'Nível do aluno na corrida'}),
+      el('div',{class:'chips'}, ...[[true,'Iniciante'],[false,'Já corre há um tempo']].map(([v, t]) => el('button',{class:'chip'+(o.iniciante === v ? ' on' : ''), text:t, onclick:() => { o.iniciante = v; desenha(); }}))),
+      el('div',{class:'mut', style:'font-size:12px;margin-top:2px', text: o.iniciante ? 'Iniciante: só um treino de velocidade por semana (o intervalado); o resto é corrida leve.' : 'Inclui acelerações curtas (80–100 m) depois da corrida leve, para técnica e passada.'}),
       el('div',{class:'row', style:'gap:8px'},
         lbl('Hoje corre sem parar (km)', el('input',{value:o.base, inputmode:'decimal', placeholder:String(r05(Math.max(2, o.alvo * 0.6))), style:'width:100%', onchange: e => { o.base = parseFloat(String(e.target.value).replace(',', '.')) || ''; desenha(); }})),
         lbl('Começar na semana', el('input',{value:o.inicio, inputmode:'numeric', style:'width:100%', onchange: e => { o.inicio = Math.max(1, parseInt(e.target.value) || 1); desenha(); }}))),
