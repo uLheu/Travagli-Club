@@ -1783,10 +1783,11 @@ function homeAluno(){
   if (!S.prev) wrap.append(habitosCard());
   checaConquistaNova();
   // meu dia: refeições + treino
-  const D = S.myDieta, refs = refsPrincipais(((D && D.refeicoes) || []).filter(r => (r.itens || []).length)).slice().sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99'));
+  const D = S.myDieta, refs = refsPrincipais(((D && D.refeicoes) || []).filter(r => (r.itens || []).length)).slice().sort((a,b) => (horaRef(a)||'99').localeCompare(horaRef(b)||'99'));
+  carregaHoras();
   const agora = new Date().toTimeString().slice(0,5);
   if (refs.length || prox){
-    const evs = refs.map(r => ({h:r.hora || '', ic:emojiRef(r.nome), n:r.nome, dir:r0(macRef(r).kcal)+' kcal', fn:() => go('dieta')}));
+    const evs = refs.map(r => ({h:horaRef(r), ic:emojiRef(r.nome), n:r.nome, dir:r0(macRef(r).kcal)+' kcal', fn:() => go('dieta')}));
     if (prox || fezHoje) evs.push({h:'', ic:'🏋️', n: fezHoje ? 'Treino do dia' : rotulo(prox).split(' · ')[0], dir: fezHoje ? 'feito ✓' : 'registrar', ok:fezHoje, fn:() => fezHoje ? go('feed') : beginLog(prox)});
     let iAgora = -1; evs.forEach((e, i) => { if (e.h && e.h <= agora) iAgora = i; });
     wrap.append(el('div',{class:'sec-t'}, el('span',{text:'Meu dia'}), el('small',{text:new Date().toLocaleDateString('pt-BR',{weekday:'long', day:'numeric', month:'short'})})),
@@ -1951,6 +1952,26 @@ const macRef = r => somaMac((r.itens || []).map(macItem));
 const refsPrincipais = refs => { const vistos = new Set(); return (refs || []).filter(r => { if (!r.op) return true; if (vistos.has(r.op)) return false; vistos.add(r.op); return true; }); };
 const opsDe = (refs, r) => r.op ? (refs || []).filter(x => x.op === r.op) : [r];
 const rotRef = (refs, r) => { const g = opsDe(refs, r).filter(x => (x.itens || []).length); return g.length > 1 ? r.nome+' · Opção '+(g.indexOf(r) + 1) : r.nome; };
+// horário que o próprio aluno escolheu para cada refeição (guardado só para ele); se não escolheu, vale o do plano
+const horaRef = r => (S.dHoras && S.dHoras[r.nome]) || r.hora || '';
+function carregaHoras(){
+  if (S.prev || !S.me || S.dHorasLendo === S.me) return;
+  S.dHorasLendo = S.me;
+  S.db.doc('sessoes/'+S.me+'/horarios/dieta').get().then(d => { S.dHoras = (d.exists && d.data().horas) || {}; schedule(); }).catch(() => {});
+}
+function editarHora(r){
+  const inp = el('input',{type:'time', value:horaRef(r), style:'width:100%;font-size:22px;padding:12px'});
+  const salvar = async v => {
+    const h = {...(S.dHoras || {})}; if (v) h[r.nome] = v; else delete h[r.nome];
+    S.dHoras = h; closeSheet(); render();
+    try { await S.db.doc('sessoes/'+S.me+'/horarios/dieta').set({horas:h, upd:Date.now()}); toast(v ? 'Horário salvo ✓' : 'Voltou ao horário do plano'); } catch(e){ toast('Não consegui salvar: '+e.message); }
+  };
+  sheet('🕐 Horário · '+r.nome, el('div',{},
+    el('p',{class:'mut', style:'margin-top:0;font-size:13px;line-height:1.45', text:'Coloque o horário em que você costuma fazer esta refeição.'+(r.hora ? ' No plano está '+r.hora+'.' : '')}),
+    inp,
+    el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Salvar horário', onclick:() => salvar(inp.value)}),
+    (S.dHoras && S.dHoras[r.nome]) ? el('button',{class:'btn ghost', style:'width:100%;margin-top:8px', text:r.hora ? 'Voltar ao horário do plano ('+r.hora+')' : 'Tirar o horário', onclick:() => salvar('')}) : null));
+}
 const macDia = d => somaMac(refsPrincipais((d && d.refeicoes) || []).map(macRef));
 const r0 = x => Math.round(x || 0);
 const macTxt = m => r0(m.kcal)+' kcal · P '+r0(m.p)+' g · C '+r0(m.c)+' g · G '+r0(m.g)+' g';
@@ -2972,7 +2993,7 @@ function dietaView(){
   wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px;display:flex;align-items:center;gap:12px'},
     el('div',{style:'font-size:26px', text: feitasHoje.size >= nRef ? '🏆' : '✅'}),
     el('div',{style:'flex:1'}, el('div',{class:'nm', text:'Hoje: '+feitasHoje.size+' de '+nRef+' refeições'}), el('div',{class:'mut', style:'font-size:12px', text:'Toque em "Fiz" em cada refeição que você cumpriu. O Léo acompanha.'}))));
-  S.dOpSel = S.dOpSel || {};
+  S.dOpSel = S.dOpSel || {}; carregaHoras();
   for (const r0p of refsPrincipais(D.refeicoes.filter(x => (x.itens || []).length))){
     const ops = opsDe(D.refeicoes, r0p).filter(x => (x.itens || []).length);
     const sel = Math.min(S.dOpSel[r0p.op] || 0, ops.length - 1), r = ops[sel];
@@ -2982,7 +3003,8 @@ function dietaView(){
       el('div',{style:'display:flex;gap:6px'}, ...ops.map((o, k) => el('button',{style:'flex:1;padding:9px 6px;border-radius:12px;font:700 14px system-ui,sans-serif;border:1.5px solid '+(k === sel ? 'var(--acc)' : 'var(--line)')+';background:'+(k === sel ? 'rgba(31,159,227,.16)' : 'transparent')+';color:'+(k === sel ? 'var(--acc2)' : 'var(--tx)'), text:'Opção '+(k + 1)+' · '+r0(macRef(o).kcal)+' kcal', onclick:() => { S.dOpSel[r0p.op] = k; render(); }})))) : null;
     wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'+(fiz ? ';border-color:rgba(34,197,94,.55)' : '')},
       el('div',{class:'row', style:'align-items:baseline;gap:8px'},
-        r.hora ? el('span',{class:'mut', style:'font-size:13px;font-weight:700', text:r.hora}) : null,
+        S.prev ? (r.hora ? el('span',{class:'mut', style:'font-size:13px;font-weight:700', text:r.hora}) : null)
+          : el('button',{style:'background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:4px 8px;color:'+(horaRef(r) ? 'var(--tx)' : 'var(--mut)')+';font:700 13px system-ui,sans-serif', text: horaRef(r) ? '🕐 '+horaRef(r) : '🕐 horário', 'aria-label':'Mudar o horário desta refeição', onclick:() => editarHora(r)}),
         el('div',{class:'nm', style:'flex:1', text:r.nome}),
         el('span',{class:'mut', style:'font-size:13px', text:r0(mr.kcal)+' kcal'}),
         S.prev ? null : el('button',{class:'chip'+(fiz ? ' on' : ''), style:'margin-left:6px;padding:6px 12px;font-size:13px'+(fiz ? ';background:#16a34a;border-color:#16a34a' : ''), text: fiz ? '✓ Fiz' : 'Fiz', onclick:() => marcarRefeicao(D, r)})),
