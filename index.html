@@ -1783,7 +1783,7 @@ function homeAluno(){
   if (!S.prev) wrap.append(habitosCard());
   checaConquistaNova();
   // meu dia: refeições + treino
-  const D = S.myDieta, refs = ((D && D.refeicoes) || []).filter(r => (r.itens || []).length).slice().sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99'));
+  const D = S.myDieta, refs = refsPrincipais(((D && D.refeicoes) || []).filter(r => (r.itens || []).length)).slice().sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99'));
   const agora = new Date().toTimeString().slice(0,5);
   if (refs.length || prox){
     const evs = refs.map(r => ({h:r.hora || '', ic:emojiRef(r.nome), n:r.nome, dir:r0(macRef(r).kcal)+' kcal', fn:() => go('dieta')}));
@@ -1947,7 +1947,11 @@ function todosAlimentos(){ return [...(S.alimProprios ? S.alimProprios.values() 
 function macItem(it){ const f = (+it.q || 0) / 100; return {kcal:(it.kcal||0)*f, p:(it.p||0)*f, c:(it.c||0)*f, g:(it.g||0)*f}; }
 function somaMac(lista){ return lista.reduce((t, m) => ({kcal:t.kcal+m.kcal, p:t.p+m.p, c:t.c+m.c, g:t.g+m.g}), {kcal:0, p:0, c:0, g:0}); }
 const macRef = r => somaMac((r.itens || []).map(macItem));
-const macDia = d => somaMac(((d && d.refeicoes) || []).map(macRef));
+// opções de uma refeição: refeições com o mesmo "op" são alternativas (Opção 1, Opção 2…) — só a primeira entra no total do dia
+const refsPrincipais = refs => { const vistos = new Set(); return (refs || []).filter(r => { if (!r.op) return true; if (vistos.has(r.op)) return false; vistos.add(r.op); return true; }); };
+const opsDe = (refs, r) => r.op ? (refs || []).filter(x => x.op === r.op) : [r];
+const rotRef = (refs, r) => { const g = opsDe(refs, r).filter(x => (x.itens || []).length); return g.length > 1 ? r.nome+' · Opção '+(g.indexOf(r) + 1) : r.nome; };
+const macDia = d => somaMac(refsPrincipais((d && d.refeicoes) || []).map(macRef));
 const r0 = x => Math.round(x || 0);
 const macTxt = m => r0(m.kcal)+' kcal · P '+r0(m.p)+' g · C '+r0(m.c)+' g · G '+r0(m.g)+' g';
 // sempre começa em gramas; se o alimento tem uma medida "de contar" (unidade, fatia, pote…), já vem com o peso dela
@@ -2583,10 +2587,17 @@ function dietaEdView(){
     barraMac('Gordura', tot.g, m && m.g, '#ef4444')));
   const refs = D.refeicoes;
   refs.forEach((r, ri) => {
-    const card = el('div',{class:'card pad', style:'margin-bottom:10px'});
+    const card = el('div',{class:'card pad', style:'margin-bottom:10px'+(r.op && opsDe(refs, r).length > 1 ? ';border-left:3px solid var(--acc)' : '')});
+    if (r.op && opsDe(refs, r).length > 1){
+      const g = opsDe(refs, r), k = g.indexOf(r);
+      card.append(el('div',{class:'row', style:'gap:8px;align-items:center;margin-bottom:6px'},
+        el('span',{style:'font-size:12px;font-weight:800;letter-spacing:.5px;color:var(--acc2)', text:'OPÇÃO '+(k + 1)+' DE '+g.length}),
+        el('span',{class:'mut', style:'font-size:12px;flex:1', text: k === 0 ? 'conta no total do dia' : 'o aluno escolhe uma'}),
+        el('button',{class:'link', style:'font-size:12px;color:var(--mut)', text:'separar', onclick:() => { delete r.op; if (opsDe(refs, g[0]).length < 2) delete g.find(x => x !== r).op; render(); }})));
+    }
     card.append(el('div',{class:'row', style:'gap:8px;align-items:center'},
-      el('input',{value:r.nome, style:'flex:1;min-width:0;font-weight:700', oninput: e => { r.nome = e.target.value; }}),
-      el('input',{type:'time', value:r.hora || '', style:'width:118px', onchange: e => { r.hora = e.target.value; }})));
+      el('input',{value:r.nome, style:'flex:1;min-width:0;font-weight:700', oninput: e => { for (const x of opsDe(refs, r)) x.nome = e.target.value; }}),
+      el('input',{type:'time', value:r.hora || '', style:'width:118px', onchange: e => { for (const x of opsDe(refs, r)) x.hora = e.target.value; }})));
     (r.itens || []).forEach((it, ii) => {
       const mi = macItem(it);
       card.append(el('div',{style:'padding:10px 0;border-top:1px solid var(--line);margin-top:8px'},
@@ -2610,7 +2621,11 @@ function dietaEdView(){
       el('button',{class:'btn sm', text:'＋ Alimento', onclick:() => pickAlimento('Alimento – '+r.nome, f => { const it = novoItem(f, 100); it.trocas = trocasAuto(f, it, r); r.itens.push(it); render(); })}),
       ri > 0 ? el('button',{class:'link', style:'font-size:18px', text:'↑', onclick:() => { [refs[ri-1], refs[ri]] = [refs[ri], refs[ri-1]]; render(); }}) : null,
       ri < refs.length-1 ? el('button',{class:'link', style:'font-size:18px', text:'↓', onclick:() => { [refs[ri+1], refs[ri]] = [refs[ri], refs[ri+1]]; render(); }}) : null,
-      el('button',{class:'link', style:'margin-left:auto;font-size:13px', text:'⧉ Copiar', onclick:() => copiarRefeicao(refs, ri)}),
+      el('button',{class:'link', style:'margin-left:auto;font-size:13px', text:'＋ Opção', onclick:() => {
+        // cria uma alternativa para esta refeição (o aluno escolhe uma das opções); começa com os mesmos alimentos para editar
+        r.op = r.op || newId(); const g = opsDe(refs, r), ult = refs.indexOf(g[g.length - 1]);
+        refs.splice(ult + 1, 0, {nome:r.nome, hora:r.hora || '', op:r.op, itens:JSON.parse(JSON.stringify(r.itens || []))}); render(); toast('Opção '+(g.length + 1)+' criada: troque os alimentos dela'); }}),
+      el('button',{class:'link', style:'font-size:13px', text:'⧉ Copiar', onclick:() => copiarRefeicao(refs, ri)}),
       el('button',{class:'link', style:'color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover "'+r.nome+'"?', 'Os alimentos dela saem do plano.', () => { refs.splice(ri, 1); render(); }, 'Remover')})),
       ...((r.itens || []).length ? [el('div',{class:'mut', style:'font-size:12px;margin-top:8px', text:'Refeição: '+macTxt(mr)})] : []));
     wrap.append(card);
@@ -2620,14 +2635,14 @@ function dietaEdView(){
     el('div',{class:'chips', style:'margin-top:6px'}, ...REF_NOMES.filter(([n]) => !usadas.has(n)).map(([n, h]) => el('button',{class:'chip', text:n, onclick:() => {
       refs.push({nome:n, hora:h, itens:[]}); refs.sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99')); render(); }})),
       el('button',{class:'chip', text:'Outra…', onclick:() => { refs.push({nome:'Refeição', hora:'', itens:[]}); render(); }}),
-      ...(() => { const c = refCopiada(); return c ? [el('button',{class:'chip on', text:'📋 Colar "'+c.nome+'"', onclick:() => { refs.push(JSON.parse(JSON.stringify(c))); refs.sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99')); render(); toast('Refeição colada ✓'); }})] : []; })()));
+      ...(() => { const c = refCopiada(); return c ? [el('button',{class:'chip on', text:'📋 Colar "'+c.nome+'"', onclick:() => { { const cp = JSON.parse(JSON.stringify(c)); delete cp.op; refs.push(cp); } refs.sort((a,b) => (a.hora||'99').localeCompare(b.hora||'99')); render(); toast('Refeição colada ✓'); }})] : []; })()));
   if ((D.obs == null || D.obs === '') && (S.fichaUser !== E.uid || S.fichaAvs)){ const antes = JSON.stringify(D) === E.orig; D.obs = obsPadrao(E.uid); if (antes) E.orig = JSON.stringify(D); }
   const taObs = el('textarea',{rows:14, style:'width:100%;line-height:1.45', value:D.obs || '', oninput: e => { D.obs = e.target.value; }});
   wrap.append(el('div',{class:'row', style:'align-items:baseline;margin-top:14px'},
       el('label',{text:'Orientações gerais', style:'flex:1;margin:0'}),
       el('button',{class:'link', style:'font-size:13px', text:'↺ Voltar ao padrão', onclick:() => confirmSheet('Voltar às orientações padrão?', 'O texto atual é trocado pelo padrão, com a água calculada pelo peso da última avaliação.', () => { D.obs = obsPadrao(E.uid); render(); }, 'Usar o padrão')})),
     taObs);
-  const limpar = () => ({refeicoes:refs.map(r => ({nome:(r.nome||'Refeição').trim().slice(0,40), hora:r.hora || '', itens:(r.itens||[]).filter(i => i.q > 0)})), obs:(D.obs||'').trim().slice(0,2000), meta:D.meta || null, upd:Date.now()});
+  const limpar = () => ({refeicoes:refs.map(r => ({nome:(r.nome||'Refeição').trim().slice(0,40), hora:r.hora || '', ...(r.op && opsDe(refs, r).length > 1 ? {op:r.op} : {}), itens:(r.itens||[]).filter(i => i.q > 0)})), obs:(D.obs||'').trim().slice(0,2000), meta:D.meta || null, upd:Date.now()});
   if (E.livre){
     const salvarLivre = async () => {
       const limpo = limpar();
@@ -2702,7 +2717,7 @@ async function gerarPdfDieta(D, nomeAluno, nomeLivre){
       c.fillStyle = AZ; rr(c, X, y, 4, h - 10, 2); c.fill();
       let x = X + 12;
       if (r.hora){ fnt(c, 700, 10); const tw = c.measureText(r.hora).width + 14; c.fillStyle = AZE; rr(c, x, y + 10, tw, 18, 9); c.fill(); c.fillStyle = '#fff'; c.fillText(r.hora, x + 7, y + 23); x += tw + 8; }
-      fnt(c, 800, 12.5); c.fillStyle = TX; c.fillText(r.nome, x, y + 23.5);
+      fnt(c, 800, 12.5); c.fillStyle = TX; c.fillText(rotRef(D.refeicoes, r), x, y + 23.5);
       fnt(c, 600, 8); c.fillStyle = CI; c.fillText(r0(mr.kcal)+' kcal · P '+r0(mr.p)+' g · C '+r0(mr.c)+' g · G '+r0(mr.g)+' g', X + 12, y + 41);
       let yy = y + 48;
       linhas.forEach((l, k) => {
@@ -2833,7 +2848,7 @@ async function marcarRefeicao(D, r){
   const t = today(), path = 'sessoes/'+S.me+'/dieta/'+t;
   const atual = (S.dLog && S.dLog.date === t) ? S.dLog : {date:t, feitas:[]};
   const feitas = new Set(atual.feitas || []); feitas.has(r.nome) ? feitas.delete(r.nome) : feitas.add(r.nome);
-  const total = (D.refeicoes || []).filter(x => (x.itens || []).length).length;
+  const total = refsPrincipais((D.refeicoes || []).filter(x => (x.itens || []).length)).length;
   S.dLog = {date:t, feitas:[...feitas], total}; render();
   try { await S.db.doc(path).set(S.dLog); if (feitas.size === total) toast('Dieta do dia completa! 💪'); } catch(e){ toast('Não consegui salvar: '+e.message); }
 }
@@ -2953,19 +2968,25 @@ function dietaView(){
   if (!S.prev && (!S.dLog || S.dLog.date !== today()) && S.dLogLendo !== today()){ S.dLogLendo = today();
     S.db.doc('sessoes/'+S.me+'/dieta/'+today()).get().then(d => { S.dLog = d.exists ? d.data() : {date:today(), feitas:[]}; schedule(); }).catch(() => {}); }
   const feitasHoje = new Set((S.dLog && S.dLog.date === today() && S.dLog.feitas) || []);
-  const nRef = D.refeicoes.filter(r => (r.itens || []).length).length;
+  const nRef = refsPrincipais(D.refeicoes.filter(r => (r.itens || []).length)).length;
   wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px;display:flex;align-items:center;gap:12px'},
     el('div',{style:'font-size:26px', text: feitasHoje.size >= nRef ? '🏆' : '✅'}),
     el('div',{style:'flex:1'}, el('div',{class:'nm', text:'Hoje: '+feitasHoje.size+' de '+nRef+' refeições'}), el('div',{class:'mut', style:'font-size:12px', text:'Toque em "Fiz" em cada refeição que você cumpriu. O Léo acompanha.'}))));
-  for (const r of D.refeicoes){
-    if (!(r.itens || []).length) continue;
+  S.dOpSel = S.dOpSel || {};
+  for (const r0p of refsPrincipais(D.refeicoes.filter(x => (x.itens || []).length))){
+    const ops = opsDe(D.refeicoes, r0p).filter(x => (x.itens || []).length);
+    const sel = Math.min(S.dOpSel[r0p.op] || 0, ops.length - 1), r = ops[sel];
     const mr = macRef(r), fiz = feitasHoje.has(r.nome);
+    const abas = ops.length > 1 ? el('div',{style:'margin-top:10px'},
+      el('div',{class:'mut', style:'font-size:12.5px;margin-bottom:6px', text:'Escolha uma das '+ops.length+' opções:'}),
+      el('div',{style:'display:flex;gap:6px'}, ...ops.map((o, k) => el('button',{style:'flex:1;padding:9px 6px;border-radius:12px;font:700 14px system-ui,sans-serif;border:1.5px solid '+(k === sel ? 'var(--acc)' : 'var(--line)')+';background:'+(k === sel ? 'rgba(31,159,227,.16)' : 'transparent')+';color:'+(k === sel ? 'var(--acc2)' : 'var(--tx)'), text:'Opção '+(k + 1)+' · '+r0(macRef(o).kcal)+' kcal', onclick:() => { S.dOpSel[r0p.op] = k; render(); }})))) : null;
     wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'+(fiz ? ';border-color:rgba(34,197,94,.55)' : '')},
       el('div',{class:'row', style:'align-items:baseline;gap:8px'},
         r.hora ? el('span',{class:'mut', style:'font-size:13px;font-weight:700', text:r.hora}) : null,
         el('div',{class:'nm', style:'flex:1', text:r.nome}),
         el('span',{class:'mut', style:'font-size:13px', text:r0(mr.kcal)+' kcal'}),
         S.prev ? null : el('button',{class:'chip'+(fiz ? ' on' : ''), style:'margin-left:6px;padding:6px 12px;font-size:13px'+(fiz ? ';background:#16a34a;border-color:#16a34a' : ''), text: fiz ? '✓ Fiz' : 'Fiz', onclick:() => marcarRefeicao(D, r)})),
+      abas,
       ...r.itens.map(it => el('div',{style:'padding:9px 0;border-top:1px solid var(--line);margin-top:8px'},
         el('div',{class:'row', style:'gap:8px'}, el('div',{style:'flex:1;font-weight:600', text:it.nome}), el('b',{style:'text-align:right', text: it.un ? fmtN(it.n)+' '+(+it.n > 1 ? plUn(it.un) : it.un) : r0(it.q)+' g'})),
         it.un ? el('div',{class:'mut', style:'font-size:12px;text-align:right;margin-top:-2px', text:r0(it.q)+' g'}) : aproxTxt(it) ? el('div',{class:'mut', style:'font-size:12px;text-align:right;margin-top:-2px', text:aproxTxt(it)}) : null,
