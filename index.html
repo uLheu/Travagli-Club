@@ -4541,6 +4541,7 @@ function planView(){
     el('button',{class:'link', text:'← Voltar', onclick:() => { S.planPick = false; savePlanState(); if (P.lib) go('biblio'); else openFicha(P.uid); }}),
     el('h2',{text: P.lib ? 'Planilha da biblioteca' : 'Planilha de '+nick(P.uid), style:'margin:0'})));
   wrap.append(el('div',{class:'mut', style:'margin:8px 0 12px', text:'Monte todos os treinos de uma vez. Cada letra é um bloco (A, B, C…). Toque em um bloco para escolher os exercícios.'}));
+  if (!P.lib && P.uid) wrap.append(el('button',{class:'link', style:'display:block;margin:-4px 0 12px;font-size:13px', text:'↻ Recarregar a versão salva do aluno', onclick:() => confirmSheet('Recarregar a planilha?', 'Mostra os treinos como estão salvos agora no caderno do aluno. O que você mudou aqui e não salvou será descartado.', () => { S.plan = null; S.planBlock = null; savePlanState(); openPlan(P.uid); }, 'Recarregar')}));
   if (P.lib) wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px'},
     el('label',{text:'Nome da planilha'}), el('input',{placeholder:'Ex.: Hipertrofia 6 semanas', value:P.nome || '', style:'width:100%', oninput: e => { P.nome = e.target.value; }}),
     el('label',{text:'Pasta (opcional)', style:'margin-top:8px'}), el('input',{placeholder:'Ex.: Hipertrofia, Hyrox, Iniciante', value:P.pasta || '', style:'width:100%', oninput: e => { P.pasta = e.target.value; }})));
