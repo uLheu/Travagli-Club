@@ -766,7 +766,12 @@ function montarView(main){
   let y = window.scrollY;
   if (S.restoreY != null){ y = S.restoreY; S.restoreY = null; }
   if (S.prev) view = el('div',{}, el('div',{class:'prev-bar'}, el('span',{style:'flex:1', text:'👁 Vendo como '+nick(S.me)+' (só visualização)'}), el('button',{class:'btn sm', style:'width:auto', text:'Sair', onclick:sairPreview})), view);
+  // se um campo estava com o teclado aberto, volta o foco para o mesmo campo (no iPhone, trocar a tela com o teclado aberto fazia a página pular)
+  const campos = () => [...main.querySelectorAll('input:not([type=checkbox]):not([type=radio]),textarea,select')];
+  const ae = document.activeElement, fi = ae && main.contains(ae) ? campos().indexOf(ae) : -1;
+  let sel = null; try { if (fi >= 0 && ae.selectionStart != null) sel = [ae.selectionStart, ae.selectionEnd]; } catch(e){}
   main.replaceChildren(view);
+  if (fi >= 0){ const n = campos()[fi]; if (n){ try { n.focus({preventScroll:true}); if (sel) n.setSelectionRange(sel[0], sel[1]); } catch(e){} } }
   window.scrollTo(0, y);
   guardaTela();
 }
