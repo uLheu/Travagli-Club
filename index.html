@@ -278,6 +278,21 @@
 .me-btn{flex:none}
 .prev-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:10px 12px;margin:-4px 0 12px;border-radius:12px;background:#3b2a00;color:#ffd27a;font-size:13px}
 .tc-timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;padding:6px 10px;border-radius:999px;background:var(--card2);white-space:nowrap}
+.avf-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.avf-meas{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.avf-meas:first-child{border-top:0}
+.avf-in{width:78px!important;flex:none;text-align:center;padding:10px 6px!important}
+.avf-fotos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.avf-ph{position:relative;aspect-ratio:3/4;border-radius:12px;background:var(--card2);border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;font-size:24px}
+.avf-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.avf-ph .cap{position:absolute;left:0;right:0;bottom:0;padding:4px;font-size:11px;text-align:center;background:rgba(0,0,0,.55);color:#fff}
+.avf-ph .x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:17px;line-height:1}
+.avf-ph.env{opacity:.5}
+.avf-foot{position:sticky;bottom:0;margin:18px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;z-index:5}
+.avf-bar{flex:1;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;min-width:0}
+.avf-bar div{display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--mut);text-align:center}
+.avf-bar b{font-size:14px;color:var(--tx,#fff)}
+.avf-bar i{font-style:normal;font-size:10px}
 </style>
 </head>
 <body>
@@ -313,23 +328,32 @@ function startRealtime(){
   if (rtStarted) return; rtStarted = true;
   sb.channel('docs-rt').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, payload => {
     const p = (payload.new && payload.new.path) || (payload.old && payload.old.path) || null;
-    subs.forEach(s => { if (!p || s.match(p)) s.refresh(); });
-  }).subscribe();
+    // aplica a mudança direto (sem baixar a coleção inteira de novo); se não der, busca de novo
+    subs.forEach(s => { if (!p || s.match(p)){ if (!(p && s.apply && s.apply(payload, p))) s.refresh(); } });
+  }).subscribe(st => { rtOk = st === 'SUBSCRIBED'; });
 }
+let rtOk = false;
 // ao voltar para o app (ou a internet voltar), busca tudo de novo: no celular a conexão ao vivo cai quando o app fica em segundo plano
-let ultimaSync = Date.now();
+let ultimaSync = Date.now(), saiuEm = 0;
 function sincronizar(){ if (Date.now() - ultimaSync < 3000) return; ultimaSync = Date.now(); subs.forEach(s => s.refresh()); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
+// só busca tudo de novo se ficou fora do app por mais de 20 s (troca rápida de app não precisa)
+document.addEventListener('visibilitychange', () => { if (document.hidden){ saiuEm = Date.now(); return; } if (!saiuEm || Date.now() - saiuEm > 20000) sincronizar(); });
 window.addEventListener('focus', sincronizar);
 window.addEventListener('online', sincronizar);
 window.addEventListener('pageshow', e => { if (e.persisted) sincronizar(); });
-setInterval(() => { if (!document.hidden){ ultimaSync = 0; sincronizar(); } }, 60000);
-function watch(match, get, cb, onErr, key){
+// conferência periódica: a cada 1 min só se a conexão ao vivo caiu; com ela funcionando, a cada 10 min
+let ultimaGeral = Date.now();
+setInterval(() => { if (document.hidden) return; if (!rtOk || Date.now() - ultimaGeral > 600000){ ultimaGeral = Date.now(); ultimaSync = 0; sincronizar(); } }, 60000);
+function watch(match, get, cb, onErr, key, patch){
   const ck = key && LS_UID ? 'tc-c:'+LS_UID+':'+key : null;
-  if (ck){ const c = cacheLer(ck); if (c !== undefined) try { cb(c); } catch(e){} }
-  const run = async () => { try { const s = await sessionReady; if (!s) return; const v = await get(); if (ck) cacheGravar(ck, v); cb(v); } catch (e) { onErr && onErr(e); } };
+  let cur, ok = false, tg = 0;
+  if (ck){ const c = cacheLer(ck); if (c !== undefined){ cur = c; try { cb(c); } catch(e){} } }
+  const run = async () => { try { const s = await sessionReady; if (!s) return; const v = await get(); cur = v; ok = true; if (ck) cacheGravar(ck, v); cb(v); } catch (e) { onErr && onErr(e); } };
   let tm = 0;
-  const sub = { match, refresh: () => { clearTimeout(tm); tm = setTimeout(run, 350); } };
+  const sub = { match, refresh: () => { clearTimeout(tm); tm = setTimeout(run, 350); },
+    // mudança ao vivo: monta o novo valor a partir do que já tem (só depois da primeira leitura do servidor)
+    apply: patch ? (payload, path) => { if (!ok) return false; const v = patch(cur, payload, path); if (v === undefined) return false; cur = v;
+      clearTimeout(tg); tg = setTimeout(() => { try { cb(cur); } catch(e){} if (ck) cacheGravar(ck, cur); }, 120); return true; } : null };
   subs.add(sub); startRealtime(); run();
   return () => subs.delete(sub);
 }
@@ -354,6 +378,11 @@ class Col {
   async add(data){ const r = this.doc(); await r.set(data); return r; }
   async rows(){
     await sessionReady; // sem isso, ao abrir o app pelo cache a leitura saía vazia (antes do login carregar)
+    const f0 = this.o.field;
+    // com limite: ordena e corta no servidor (antes baixava a coleção inteira e cortava no aparelho)
+    if (f0 && this.o.limit) try { const {data, error} = await sb.from('docs').select('path,data').like('path', this.path + '/%').not('path', 'like', this.path + '/%/%')
+      .order('data->'+f0, {ascending:this.o.dir !== 'desc', nullsFirst:false}).limit(this.o.limit); if (error) throw error;
+      const r0 = data.filter(r => !r.path.slice(this.path.length + 1).includes('/')); if (r0.length === data.length || data.length < this.o.limit) return this.ordena(r0); } catch(e){ console.warn('ordem no servidor falhou, buscando tudo', e); }
     let rows = await selectAll(() => sb.from('docs').select('path,data').like('path', this.path + '/%').not('path', 'like', this.path + '/%/%').order('path'));
     rows = rows.filter(r => !r.path.slice(this.path.length + 1).includes('/'));
     const f = this.o.field;
@@ -361,8 +390,15 @@ class Col {
     if (this.o.limit) rows = rows.slice(0, this.o.limit);
     return rows;
   }
+  ordena(rows){ const f = this.o.field; if (f) rows.sort((a, b) => { const x = a.data[f], y = b.data[f]; const r = x > y ? 1 : x < y ? -1 : 0; return this.o.dir === 'desc' ? -r : r; }); if (this.o.limit) rows = rows.slice(0, this.o.limit); return rows; }
   async get(){ return snapOf(await this.rows()); }
-  onSnapshot(cb, onErr){ const pre = this.path + '/'; return watch(p => p.startsWith(pre) && !p.slice(pre.length).includes('/'), () => this.rows(), rows => cb(snapOf(rows)), onErr, 'c:'+this.path+':'+(this.o.field||'')+(this.o.limit||'')); }
+  onSnapshot(cb, onErr){ const pre = this.path + '/';
+    const patch = (cur, pl, path) => { if (!Array.isArray(cur)) return undefined;
+      const out = cur.filter(r => r.path !== path);
+      if (pl.eventType !== 'DELETE'){ if (!pl.new || !pl.new.data) return undefined; out.push({path, data:pl.new.data}); }
+      else if (out.length === cur.length) return cur;
+      return this.o.field ? this.ordena(out) : out.sort((a, b) => a.path < b.path ? -1 : 1); };
+    return watch(p => p.startsWith(pre) && !p.slice(pre.length).includes('/'), () => this.rows(), rows => cb(snapOf(rows)), onErr, 'c:'+this.path+':'+(this.o.field||'')+(this.o.limit||''), patch); }
 }
 
 class Ref {
@@ -389,7 +425,9 @@ class Ref {
     if (error) throw error;
   }
   async raw(){ await sessionReady; const { data, error } = await sb.from('docs').select('data').eq('path', this.path).maybeSingle(); if (error) throw error; return data ? data.data : null; }
-  onSnapshot(cb, onErr){ const p0 = this.path, id = this.id; return watch(p => p === p0, () => this.raw(), d => cb({ id, exists: d != null, data: () => (d == null ? undefined : d) }), onErr, 'd:'+p0); }
+  onSnapshot(cb, onErr){ const p0 = this.path, id = this.id;
+    const patch = (cur, pl) => pl.eventType === 'DELETE' ? null : (pl.new && pl.new.data ? pl.new.data : undefined);
+    return watch(p => p === p0, () => this.raw(), d => cb({ id, exists: d != null, data: () => (d == null ? undefined : d) }), onErr, 'd:'+p0, patch); }
 }
 
 const DB = { collection: p => new Col(p), doc: p => new Ref(p) };
@@ -723,7 +761,7 @@ async function render(){
     main.replaceChildren(onboarding());
     return;
   }
-  $('#nav').style.display = ['plan','coach','logsess','logpick','hxedit','cxedit','tlog','dietaEd'].includes(S.tab) || (S.tab === 'chat' && (!S.isOwner || S.prev || S.chatWith)) ? 'none' : 'flex';
+  $('#nav').style.display = ['plan','coach','logsess','logpick','hxedit','cxedit','tlog','dietaEd','avform'].includes(S.tab) || (S.tab === 'chat' && (!S.isOwner || S.prev || S.chatWith)) ? 'none' : 'flex';
   $('#meBtn').replaceChildren(avatar(S.me));
   const ids = [...S.members.keys()];
   try { S.profiles = await S.user.profiles(ids); } catch(e){}
@@ -762,6 +800,7 @@ function montarView(main){
   else if (S.tab === 'user') view = userView(S.viewUser);
   else if (S.tab === 'chat') view = chatView();
   else if (S.tab === 'anamnese') view = anamneseView();
+  else if (S.tab === 'avform') view = avFormView();
   let y = window.scrollY;
   if (S.restoreY != null){ y = S.restoreY; S.restoreY = null; }
   if (S.prev) view = el('div',{}, el('div',{class:'prev-bar'}, el('span',{style:'flex:1', text:'👁 Vendo como '+nick(S.me)+' (só visualização)'}), el('button',{class:'btn sm', style:'width:auto', text:'Sair', onclick:sairPreview})), view);
@@ -830,7 +869,7 @@ function sairPreview(silencioso){
   if (silencioso !== true) go(v.tab && !['logsess','logbook'].includes(v.tab) ? v.tab : 'area');
 }
 // ---------- people ----------
-const nick = id => (S.members.get(id)?.nick) || (S.profiles[id]?.name) || 'Aluno';
+const nick = id => (S.members.get(id)?.nick) || (S.profiles[id]?.name) || (S.fichas && S.fichas.get(id)?.nome) || 'Aluno';
 function avatar(id, cls){
   const m = S.members.get(id);
   const src = (m && m.av) || S.profiles[id]?.avatarUrl || '';
@@ -3331,8 +3370,8 @@ function manageGroup(g){
 
 // ---------- área do aluno / fichas ----------
 const fmt = (n, d=1) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('pt-BR', {minimumFractionDigits:d, maximumFractionDigits:d});
-const PERIM = [['ombro','Ombro'],['peitoral','Peitoral'],['cintura','Cintura'],['abd','Abdômen'],['quadril','Quadril'],['braco','Braço',1],['coxa','Coxa',1],['pant','Panturrilha',1]];
-const DOBRAS = [['tri','Tríceps'],['axi','Axilar'],['pei','Peitoral'],['esc','Escápula'],['abd','Abdômen'],['sup','Supra-ilíaca'],['cox','Perna']];
+const PERIM = [['ombro','Ombro'],['peitoral','Peitoral'],['cintura','Cintura'],['abd','Abdômen'],['quadril','Quadril'],['coxa','Coxa',1],['braco','Braço',1],['bracoC','Braço contraído',1],['pant','Panturrilha',1]];
+const DOBRAS = [['esc','Escápula'],['axi','Axilar'],['pei','Peitoral'],['tri','Tríceps'],['abd','Abdômen'],['sup','Supra-ilíaca'],['cox','Perna']];
 const pv = (av, k) => { const p = av.perim || {}; const n = x => { const v = parseFloat(String(x ?? '').replace(',','.')); return isFinite(v) ? v : null; };
   if (p[k] != null && p[k] !== '') return n(p[k]); const d = n(p[k+'D']), e = n(p[k+'E']); return d != null && e != null ? (d+e)/2 : (d ?? e); };
 // fichas de personal salvas antes da mudança: o "vencimento" era a mensalidade (4 sem); o treino passa a 6 semanas
@@ -3466,7 +3505,7 @@ async function pdfDeCanvases(canvases){
   add(t + 'trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
   return new Blob(partes, {type:'application/pdf'});
 }
-function avPaginas(nome, avs){
+function avPaginas(nome, avs, extra){
   const W = 1240, H = 1754, M = 80, C = {bg:'#05070b', card:'#0d1219', line:'#1f2a38', tx:'#eef3fb', mut:'#7f8ca0', acc:'#1f9fe3', acc2:'#6fd0ff', ok:'#30a46c', bad:'#e5484d', gold:'#ffd24a'};
   const F = (w, s) => w+' '+s+'px Inter, system-ui, sans-serif';
   const ord = [...avs].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
@@ -3560,12 +3599,43 @@ function avPaginas(nome, avs){
     }
     pags.push(c);
   }
+  // recado do professor e comparação de fotos (antes × depois)
+  const ex = extra || {}, msg = ex.msg != null ? ex.msg : (last.msg || '');
+  const quebraG = (g, t, larg) => { const out = []; let lin = ''; for (const w2 of String(t).split(/\s+/)){ const tt = lin ? lin+' '+w2 : w2; if (g.measureText(tt).width > larg && lin){ out.push(lin); lin = w2; } else lin = tt; } if (lin) out.push(lin); return out; };
+  const desenhaRecado = (g, y) => { g.font = F(500, 27); const ls = quebraG(g, msg, W-2*M-80); const h = 110 + ls.length*42;
+    card(g, M, y, W-2*M, h); g.fillStyle = C.acc; rr(g, M, y, 8, h, 4); g.fill();
+    g.fillStyle = C.acc2; g.font = F(800, 30); g.fillText('Recado do seu treinador', M+40, y+60);
+    g.fillStyle = C.tx; g.font = F(500, 27); ls.forEach((t, k) => g.fillText(t, M+40, y+108+k*42)); return y + h; };
+  const im = ex.imgs || {}, posesC = ex.ant && ex.dep ? POSES.filter(([k]) => (im.ant || {})[k] && (im.dep || {})[k]) : [];
+  const fotoEm = (g, bmp, x, y, w, h) => { const r = Math.min(w / bmp.width, h / bmp.height), dw = bmp.width*r, dh = bmp.height*r;
+    g.save(); rr(g, x, y, w, h, 18); g.clip(); g.fillStyle = '#000'; g.fillRect(x, y, w, h); g.drawImage(bmp, x + (w-dw)/2, y + (h-dh)/2, dw, dh); g.restore(); };
+  let pg = null, y = 0;
+  if (msg && !posesC.length){ pg = nova('Recado'); y = desenhaRecado(pg.g, 180); pags.push(pg.c); }
+  for (let i = 0; i < posesC.length; i += 2){
+    pg = nova('Comparação de fotos'); y = 180;
+    if (i === 0){ pg.g.fillStyle = C.tx; pg.g.font = F(800, 40); pg.g.fillText('Antes × depois', M, y + 20); pg.g.fillStyle = C.mut; pg.g.font = F(600, 24); pg.g.fillText(fmtDate(ex.ant.data)+'  →  '+fmtDate(ex.dep.data), M, y + 62); y += 100; }
+    const fw = (W - 2*M - 24)/2, fh = i === 0 && msg ? 560 : 640;
+    for (const [k, l] of posesC.slice(i, i+2)){
+      pg.g.fillStyle = C.acc2; pg.g.font = F(700, 24); pg.g.fillText(l, M, y + 26);
+      pg.g.fillStyle = C.mut; pg.g.font = F(600, 20); pg.g.textAlign = 'right'; pg.g.fillText(fmtDate(ex.ant.data), M + fw - 10, y + 26); pg.g.fillText(fmtDate(ex.dep.data), W - M - 10, y + 26); pg.g.textAlign = 'left';
+      fotoEm(pg.g, im.ant[k], M, y + 40, fw, fh); fotoEm(pg.g, im.dep[k], M + fw + 24, y + 40, fw, fh);
+      y += fh + 70;
+    }
+    pags.push(pg.c);
+  }
+  if (msg && posesC.length){ if (y + 300 > H - 120){ pg = nova('Recado'); y = 180; pags.push(pg.c); } desenhaRecado(pg.g, y); }
   return pags;
 }
-async function baixarAvPdf(nome, avs){
+async function baixarAvPdf(nome, avs, extra){
   toast('Gerando o PDF…');
   try {
-    const blob = await pdfDeCanvases(avPaginas(nome, avs));
+    const ord = [...avs].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+    const ex = extra ? {...extra} : {};
+    if (!extra){ const cf = ord.filter(a => a.fotos && Object.keys(a.fotos).length); if (cf.length > 1){ ex.ant = cf[0]; ex.dep = cf[cf.length-1]; } }
+    if (ex.ant && ex.dep && ex.ant.id !== ex.dep.id){ ex.imgs = {ant:{}, dep:{}};
+      await Promise.all(POSES.flatMap(([k]) => ['ant','dep'].map(async q => { const p = ex[q].fotos && ex[q].fotos[k]; if (p && ex[(q === 'ant' ? 'dep' : 'ant')].fotos[k]){ const b = await fotoBitmap(p); if (b) ex.imgs[q][k] = b; } }))); }
+    else { delete ex.ant; delete ex.dep; }
+    const blob = await pdfDeCanvases(avPaginas(nome, ord, ex));
     entregarPdf(blob, 'Avaliação física - '+nome+'.pdf');
   } catch (e) { toast('Não consegui gerar o PDF.'); }
 }
@@ -3707,17 +3777,32 @@ function alunosView(){
       el('button',{class:'btn ghost sm', style:'flex:1', text:'🔬 Acervo de artigos', onclick:() => go('acervo')})),
     el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'📥 Importar avaliações (vários alunos)', onclick:() => importarAvs()}),
     el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'📸 Importar fotos das avaliações', onclick:() => importarFotosAvs()}));
-  const ids = [...S.members.keys()].filter(id => id !== S.me);
+  const pres = preAlunos(), membros = [...S.members.keys()].filter(id => id !== S.me);
+  wrap.append(el('button',{class:'btn sm', style:'width:100%;margin:0 0 12px', text:'＋ Novo aluno (sem login no app)', onclick:() => alunoSheet(null)}));
+  // aluno sem login com nome parecido com quem já criou a conta: sugere ligar
+  for (const pid of pres){ const m = palpiteAluno(nick(pid), membros); if (!m) continue;
+    wrap.append(el('div',{class:'card pad', style:'border-color:#f5a524;margin-bottom:10px'}, el('div',{style:'font-size:14px;line-height:1.4', text:'⚠️ '+nick(pid)+' (sem login) parece ser '+nick(m)+', que já tem conta no app.'}),
+      el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'Ver e ligar as contas', onclick:() => ligarSheet(pid)}))); }
+  let ids = [...membros, ...pres];
   if (!ids.length){ wrap.append(el('div',{class:'empty'}, el('div',{class:'big', text:'👥'}), 'Quando seus alunos entrarem no app, eles aparecem aqui.')); return wrap; }
+  const modDe = id => ((S.fichas.get(id) || {}).tipo || '');
+  const filtro = S.alFiltro || 'Todos';
+  wrap.append(el('div',{class:'chips', style:'margin-bottom:8px'}, ...['Todos','Personal','Consultoria','Sem login'].map(k => el('button',{class:'chip'+(filtro === k ? ' on' : ''),
+    text:k+' '+(k === 'Todos' ? ids.length : k === 'Sem login' ? pres.length : ids.filter(id => modDe(id) === k).length), onclick:() => { S.alFiltro = k; render(); }}))));
+  const card = el('div',{class:'card'});
+  wrap.append(el('input',{placeholder:'🔎 Buscar aluno', value:S.alBusca || '', style:'margin-bottom:10px', oninput: e => { S.alBusca = e.target.value; desenhaLista(); }}));
   const order = id => { const f = S.fichas.get(id); const pi = planInfo(f), pg = pagInfo(f); return Math.min(pi ? pi.left : 99999, pg ? pg.left : 99999); };
   ids.sort((a,b) => order(a) - order(b) || nick(a).localeCompare(nick(b)));
-  const card = el('div',{class:'card'});
-  for (const id of ids){
-    const f = S.fichas.get(id) || {}; const pi = planInfo(f);
+  if (filtro === 'Sem login') ids = ids.filter(id => pres.includes(id)); else if (filtro !== 'Todos') ids = ids.filter(id => modDe(id) === filtro);
+  const desenhaLista = () => { const q = normNome(S.alBusca || ''); card.replaceChildren();
+  for (const id of ids.filter(id => !q || normNome(nick(id)).includes(q))){
+    const f = S.fichas.get(id) || {}; const pi = planInfo(f), sem = pres.includes(id);
     card.append(el('div',{class:'rk', style:'cursor:pointer', onclick:() => openFicha(id)}, avatar(id),
-      el('div',{style:'min-width:0'}, el('div',{class:'nm', text:nick(id)}), el('div',{class:'mut', text:(f.tipo || 'Sem plano')+(f.lastAv ? ' · aval. '+fmtDate(f.lastAv) : '')})),
-      el('div',{class:'pts'}, pi ? el('div',{class:'nm '+pi.cls, style:'font-size:13px', text:'Treino: '+pi.lbl.replace(/^V/,'v')}) : el('div',{class:'mut', text:'—'}), (pg => pg ? el('div',{class:'nm '+pg.cls, style:'font-size:12px', text:'💰 '+pg.lbl}) : null)(pagInfo(f)), el('div',{class:'mut', text:'🔥 '+streak(id)}))));
+      el('div',{style:'min-width:0'}, el('div',{class:'nm', text:nick(id)}), el('div',{class:'mut', text:(f.tipo || 'Sem plano')+(sem ? ' · sem login' : '')+(f.lastAv ? ' · aval. '+fmtDate(f.lastAv) : '')})),
+      el('div',{class:'pts'}, pi ? el('div',{class:'nm '+pi.cls, style:'font-size:13px', text:'Treino: '+pi.lbl.replace(/^V/,'v')}) : el('div',{class:'mut', text:'—'}), (pg => pg ? el('div',{class:'nm '+pg.cls, style:'font-size:12px', text:'💰 '+pg.lbl}) : null)(pagInfo(f)), sem ? null : el('div',{class:'mut', text:'🔥 '+streak(id)}))));
   }
+  if (!card.children.length) card.append(el('div',{class:'mut', style:'padding:14px', text:'Ninguém encontrado.'})); };
+  desenhaLista();
   wrap.append(card);
   return wrap;
 }
@@ -3732,6 +3817,340 @@ function openFicha(id){
   S.fichaTreinoUnsub = S.db.collection('treinos/'+id).onSnapshot(snap => { S.fichaTreinos = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0)); schedule(); }, e => console.warn(e));
   S.fichaUnsub = S.db.collection('fichas/'+id+'/avs').onSnapshot(snap => { S.fichaAvs = snap.docs.map(d => normAv({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, e => console.warn(e));
   go('ficha');
+}
+// ================= AVALIAÇÃO FÍSICA DENTRO DO CLUB (antes era um app separado) =================
+// alunos sem login: ficam em fichas/<id> com semLogin:true (só o professor vê); quando o aluno criar a conta, "ligar" junta tudo nele
+const avNum = x => { if (x == null || x === '') return null; const v = parseFloat(String(x).replace(',', '.')); return isFinite(v) ? v : null; };
+const AV_PERIM = [['ombro','Ombro'],['peitoral','Peitoral'],['cintura','Cintura'],['abd','Abdômen'],['quadril','Quadril'],['coxa','Coxa',1],['braco','Braço',1],['bracoC','Braço contraído',1,'M'],['pant','Panturrilha',1]];
+const avPerimDe = sx => AV_PERIM.filter(it => !it[3] || it[3] === sx).map(([k, l, bi]) => [k, sx === 'M' && k === 'braco' ? 'Braço relaxado' : l, bi]);
+const AV_DOBRAS = [['esc','Escápula'],['axi','Axilar'],['pei','Peitoral'],['tri','Tríceps'],['abd','Abdômen'],['sup','Supra-ilíaca'],['cox','Perna']];
+const AV_POSES = {F:[['frente','Frente'],['lado_d','Lado'],['costas','Costas'],['lado_e','Outro lado']],
+  M:[['frente','Frente'],['duplo_frente','Duplo bíceps frente'],['lado_d','Lado'],['costas','Costas'],['duplo_costas','Duplo bíceps costas'],['lado_e','Outro lado']]};
+const AV_PROTOS = {
+  p7:{nome:'Pollock 7 dobras', F:['tri','axi','pei','esc','abd','sup','cox'], M:['tri','axi','pei','esc','abd','sup','cox'],
+    d:(S2, id, sx) => sx === 'M' ? 1.112 - 0.00043499*S2 + 0.00000055*S2*S2 - 0.00028826*id : 1.097 - 0.00046971*S2 + 0.00000056*S2*S2 - 0.00012828*id},
+  p3:{nome:'Pollock 3 dobras', F:['tri','sup','cox'], M:['pei','abd','cox'],
+    d:(S2, id, sx) => sx === 'M' ? 1.10938 - 0.0008267*S2 + 0.0000016*S2*S2 - 0.0002574*id : 1.0994921 - 0.0009929*S2 + 0.0000023*S2*S2 - 0.0001392*id},
+  g3:{nome:'Guedes 3 dobras', F:['esc','sup','cox'], M:['tri','sup','abd'], semIdade:1,
+    d:(S2, id, sx) => sx === 'M' ? 1.17136 - 0.06706*Math.log10(S2) : 1.1665 - 0.0706*Math.log10(S2)}
+};
+function avProtoDe(av){
+  const sx = av.sexo === 'M' ? 'M' : 'F', d = av.dobras || {}, tem = ks => ks.every(k => avNum(d[k]) != null);
+  if (av.protocolo && AV_PROTOS[av.protocolo]) return av.protocolo;
+  const pn = Object.keys(AV_PROTOS).find(k => AV_PROTOS[k].nome === av.proto); if (pn) return pn;
+  for (const p of ['p7','p3','g3']) if (tem(AV_PROTOS[p][sx])) return p;
+  return null;
+}
+// mesmas contas do app de avaliação (densidade + Siri, % truncado em 2 casas como no site Saúde e Movimento)
+function avCalc(av){
+  const d = av.dobras || {}, peso = avNum(av.peso), alt = avNum(av.altura), idade = avNum(av.idade);
+  const out = {soma:null, pg:null, kgG:null, kgM:null, imc:null, rcq:null, proto:null};
+  if (peso && alt) out.imc = peso / Math.pow(alt/100, 2);
+  const p = av.perim || {};
+  if (avNum(p.cintura) && avNum(p.quadril)) out.rcq = avNum(p.cintura) / avNum(p.quadril);
+  const pk = avProtoDe(av); if (!pk) return out;
+  const P = AV_PROTOS[pk], sx = av.sexo === 'M' ? 'M' : 'F', vals = P[sx].map(k => avNum(d[k]));
+  if (vals.some(v => v == null) || (idade == null && !P.semIdade)) return out;
+  const S2 = vals.reduce((a, b) => a + b, 0), dens = P.d(S2, idade, sx);
+  out.soma = S2; out.proto = P.nome;
+  out.pg = Math.floor(((4.95/dens - 4.50)*100)*100 + 1e-9)/100;
+  if (peso){ out.kgG = peso*out.pg/100; out.kgM = peso - out.kgG; }
+  return out;
+}
+// recado automático do PDF (o professor pode editar antes de gerar)
+function avMsgAuto(nome, avs){
+  const cs = (avs || []).map(v => ({...v, c:{pg:avNum(v.pg), kgG:avNum(v.kgG), kgM:avNum(v.kgM)}})).filter(v => v.c.pg != null || avNum(v.peso) != null);
+  if (!cs.length) return '';
+  const nm = String(nome || '').split(' ')[0], ult = cs[cs.length-1], ant = cs[cs.length-2], pri = cs[0], f1 = (x, d) => fmt(Math.abs(x), d == null ? 1 : d);
+  if (!ant) return nm+', essa é a sua primeira avaliação e ela é o nosso ponto de partida. Agora sabemos exatamente onde você está e para onde vamos. Seguindo o treino e o plano alimentar com constância, na próxima avaliação já vamos enxergar os primeiros resultados. Bora!';
+  const df = (a, b) => a != null && b != null ? a - b : null;
+  const dPg = df(ult.c.pg, ant.c.pg), dG = df(ult.c.kgG, ant.c.kgG), dM = df(ult.c.kgM, ant.c.kgM), dC = df(pv(ult, 'cintura'), pv(ant, 'cintura')), dP = df(avNum(ult.peso), avNum(ant.peso));
+  const bons = [], ruins = [], focos = [];
+  if (dPg != null && dPg <= -0.3) bons.push('seu percentual de gordura caiu '+f1(dPg, 2)+' pontos');
+  if (dG != null && dG <= -0.3) bons.push('você eliminou '+f1(dG)+' kg de gordura');
+  if (dM != null && dM >= 0.3) bons.push('ganhou '+f1(dM)+' kg de massa magra');
+  if (dC != null && dC <= -1) bons.push('a cintura diminuiu '+f1(dC)+' cm');
+  if (dPg != null && dPg >= 0.3) ruins.push('o percentual de gordura subiu '+f1(dPg, 2)+' pontos');
+  if (dG != null && dG >= 0.3) ruins.push('a gordura aumentou '+f1(dG)+' kg');
+  if (dM != null && dM <= -0.5) ruins.push('houve perda de '+f1(dM)+' kg de massa magra');
+  if (dC != null && dC >= 1) ruins.push('a cintura aumentou '+f1(dC)+' cm');
+  if ((dG != null && dG >= 0.3) || (dPg != null && dPg >= 0.3)) focos.push('seguir o plano alimentar com mais regularidade, principalmente nos finais de semana, e evitar beliscos, doces e bebida alcoólica fora do planejado');
+  if (dC != null && dC >= 1) focos.push('reduzir açúcar, ultraprocessados e álcool, que favorecem o acúmulo de gordura na região abdominal');
+  if (dM != null && dM <= -0.5) focos.push('garantir a proteína de todas as refeições e manter a intensidade e a frequência dos treinos de força');
+  if (!focos.length && ruins.length) focos.push('manter a constância no treino e na alimentação');
+  const lista = a => a.length > 1 ? a.slice(0, -1).join(', ')+' e '+a[a.length-1] : a[0];
+  let t;
+  if (bons.length && !ruins.length) t = 'Parabéns, '+nm+'! Desde a última avaliação '+lista(bons)+'. Isso é resultado direto da sua dedicação no treino e na alimentação. Continue assim, porque o caminho está certo e os resultados vão aparecer cada vez mais.';
+  else if (bons.length && ruins.length && ((dG != null && dG < 0) || (dPg != null && dPg < 0))) t = 'Parabéns, '+nm+'! Desde a última avaliação '+lista(bons)+'. Ótimo trabalho! Um ponto de atenção: '+lista(ruins)+'. Para a próxima avaliação, o foco é '+lista(focos)+'. Ajustando esse detalhe, o resultado fica ainda melhor.';
+  else if (bons.length && ruins.length) t = nm+', tivemos pontos positivos: '+lista(bons)+'. Por outro lado, '+lista(ruins)+'. Para a próxima avaliação, o foco é '+lista(focos)+'. Você já mostrou que consegue, agora é ajustar esses detalhes.';
+  else if (ruins.length) t = nm+', dessa vez os resultados não foram os que a gente queria: '+lista(ruins)+'. Isso acontece e faz parte do processo, o importante é ajustar a rota. Para a próxima avaliação, precisamos melhorar em: '+lista(focos)+'. Conto com você, vamos virar esse jogo!';
+  else t = nm+', seus resultados ficaram estáveis em relação à última avaliação'+(dP != null && Math.abs(dP) >= 0.3 ? ' (peso '+(dP < 0 ? '-' : '+')+f1(dP)+' kg)' : '')+'. Manter é importante, mas o nosso objetivo é evoluir: para a próxima avaliação, vamos caprichar ainda mais na constância do treino e no plano alimentar.';
+  if (cs.length > 2 && pri.c.kgG != null && ult.c.kgG != null && ult.c.kgG - pri.c.kgG <= -1) t += ' Desde o início do acompanhamento você já eliminou '+f1(ult.c.kgG - pri.c.kgG)+' kg de gordura. Olha o quanto você já evoluiu!';
+  return t;
+}
+
+// ---------- alunos sem login ----------
+const ehPre = id => !!(S.fichas && S.fichas.get(id) && S.fichas.get(id).semLogin && !S.members.has(id));
+const preAlunos = () => S.fichas ? [...S.fichas.entries()].filter(([id, f]) => f && f.semLogin && !S.members.has(id)).map(([id]) => id) : [];
+function sexoDe(id){
+  const f = (S.fichas && S.fichas.get(id)) || {}; if (f.sexo) return f.sexo;
+  const avs = S.fichaUser === id ? (S.fichaAvs || []) : []; const a = avs.filter(x => x.sexo).pop(); return a ? a.sexo : '';
+}
+function alunoSheet(id){
+  const novo = !id, f = id ? (S.fichas.get(id) || {}) : {};
+  const nome = el('input',{value:f.nome || (id ? nick(id) : ''), placeholder:'Nome completo', maxlength:80});
+  const idade = el('input',{inputmode:'numeric', value:f.idade || '', placeholder:'anos'}), alt = el('input',{inputmode:'decimal', value:f.altura || '', placeholder:'cm'});
+  const wa = el('input',{inputmode:'tel', value:f.whatsapp || '', placeholder:'DDD + número'});
+  let sexo = f.sexo || sexoDe(id || '') || '', tipo = f.tipo || '';
+  const sx = el('div',{class:'chips'}), tp = el('div',{class:'chips'});
+  const drawS = () => sx.replaceChildren(...[['F','Feminino'],['M','Masculino']].map(([k, l]) => el('button',{class:'chip'+(sexo === k ? ' on' : ''), text:l, onclick:() => { sexo = k; drawS(); }})));
+  const drawT = () => tp.replaceChildren(...['Personal','Consultoria'].map(t => el('button',{class:'chip'+(tipo === t ? ' on' : ''), text:t, onclick:() => { tipo = tipo === t ? '' : t; drawT(); }})));
+  drawS(); drawT();
+  const semConta = novo || ehPre(id);
+  sheet(novo ? '＋ Novo aluno' : 'Dados do aluno', el('div',{},
+    novo ? el('div',{class:'mut', style:'font-size:13px;margin-bottom:8px;line-height:1.45', text:'Para quem ainda não tem login no app. Só você vê. Quando o aluno criar a conta, você liga e tudo vai para ele (avaliações, fotos, treinos e dieta).'}) : null,
+    semConta ? el('label',{text:'Nome'}) : null, semConta ? nome : null,
+    el('label',{text:'Sexo'}), sx, el('label',{text:'Modalidade'}), tp,
+    el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Idade'}), idade), el('div',{style:'flex:1'}, el('label',{text:'Altura'}), alt)),
+    el('label',{text:'WhatsApp'}), wa,
+    el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar', onclick: async () => {
+      if (semConta && !nome.value.trim()) return toast('Escreva o nome');
+      const nid = id || 'al-'+newId(), cur = S.fichas.get(nid) || {};
+      const d = {...cur, sexo:sexo || null, tipo:tipo || cur.tipo || '', idade:avNum(idade.value), altura:avNum(alt.value), whatsapp:wa.value.trim()};
+      if (semConta){ d.nome = nome.value.trim(); d.semLogin = true; d.criadoEm = cur.criadoEm || today(); }
+      const ok = await w(() => S.db.doc('fichas/'+nid).set(d), 'Salvo ✓');
+      if (ok){ S.fichas.set(nid, d); closeSheet(); if (novo) openFicha(nid); else render(); }
+    }})));
+}
+// liga o aluno sem login à conta que ele criou: copia tudo (ficha, avaliações, fotos, anamnese, treinos, dieta) e apaga o cadastro provisório
+async function ligarConta(pid, uid){
+  const tudo = async pre => { const out = []; let from = 0; for (;;){ const {data, error} = await sb.from('docs').select('path,data').like('path', pre+'%').range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; from += 1000; } return out; };
+  const pf = S.fichas.get(pid) || {}, uf = S.fichas.get(uid) || {};
+  const docs = [...await tudo('fichas/'+pid+'/'), ...await tudo('treinos/'+pid+'/'), ...await tudo('sessoes/'+pid+'/')];
+  // fotos: copia no Storage e troca o caminho dentro da avaliação
+  for (const r of docs){
+    if (!r.path.startsWith('fichas/'+pid+'/avs/') || !r.data.fotos) continue;
+    const fotos = {...r.data.fotos};
+    for (const [k, p] of Object.entries(fotos)){
+      if (typeof p !== 'string' || !p.startsWith('avs/'+pid+'/')) continue;
+      const np = 'avs/'+uid+'/'+p.slice(('avs/'+pid+'/').length);
+      const c = await FOTOS().copy(p, np); if (c.error && !/exist/i.test(c.error.message || '')) throw c.error;
+      fotos[k] = np;
+    }
+    r.data = {...r.data, fotos};
+  }
+  for (const r of docs){
+    const np = r.path.replace(/^(fichas|treinos|sessoes)\/[^/]+\//, (m, a) => a+'/'+uid+'/');
+    const ex = await S.db.doc(np).get(); if (ex.exists && !/\/avs\//.test(np)) continue; // não sobrescreve o que o aluno já tem
+    await S.db.doc(np).set(r.data);
+  }
+  const {semLogin, nome, criadoEm, ...resto} = pf;
+  const junta = {...resto}; for (const k of Object.keys(uf)) if (uf[k] != null && uf[k] !== '') junta[k] = uf[k];
+  if ((pf.lastAv || '') > (uf.lastAv || '')) junta.lastAv = pf.lastAv;
+  junta.avNome = uf.avNome || nome;
+  await S.db.doc('fichas/'+uid).set(junta);
+  for (const r of docs) await S.db.doc(r.path).delete().catch(() => {});
+  await S.db.doc('fichas/'+pid).delete();
+  const ps = docs.filter(r => r.path.startsWith('fichas/'+pid+'/avs/')).flatMap(r => Object.values((r.data || {}).fotos || {})).filter(p => typeof p === 'string' && p.startsWith('avs/'+pid+'/'));
+  if (ps.length) await FOTOS().remove(ps).catch(() => {});
+}
+function ligarSheet(pid){
+  const nomeP = nick(pid), ids = [...S.members.keys()].filter(id => id !== S.me);
+  const sug = palpiteAluno(nomeP, ids);
+  const ord = ids.sort((a, b) => (b === sug) - (a === sug) || nick(a).localeCompare(nick(b)));
+  sheet('Ligar '+nomeP+' a uma conta', el('div',{},
+    el('div',{class:'mut', style:'font-size:13px;margin-bottom:8px;line-height:1.45', text:'Escolha a conta que o aluno criou no app. Avaliações, fotos, anamnese, treinos e dieta vão para ela, e o cadastro sem login some.'}),
+    ...ord.map(id => el('div',{class:'pick', style:'cursor:pointer', onclick:() => confirmSheet('Ligar '+nomeP+' à conta de '+nick(id)+'?', 'Tudo de '+nomeP+' vai para a conta de '+nick(id)+'. Confira se é a mesma pessoa.', async () => {
+      const ok = await w(() => ligarConta(pid, id), 'Ligado ✓ Tudo foi para '+nick(id)); if (ok){ closeSheet(); openFicha(id); } }, 'Ligar')},
+      avatar(id), el('div',{style:'flex:1;margin-left:10px'}, el('div',{class:'nm', text:nick(id)}), id === sug ? el('div',{style:'font-size:12px;color:#f5a524', text:'⚠️ Nome parecido: pode ser a mesma pessoa'}) : null))),
+    el('div',{style:'height:12px'})));
+}
+
+// ---------- lançar / editar avaliação ----------
+function abrirAvForm(id, av){
+  const prev = (S.fichaAvs || []).filter(a => !av || (a.data || '') < (av.data || '')).pop() || null;
+  const f = S.fichas.get(id) || {};
+  const sexo = (av && av.sexo) || sexoDe(id) || '';
+  let rasc = null; try { rasc = JSON.parse(localStorage.getItem('tc-avf') || 'null'); } catch(e){}
+  if (!av && rasc && rasc.uid === id && !rasc.editId) S.avf = rasc;
+  else S.avf = {uid:id, editId:av ? av.id : null, avId:av ? av.id : 'av'+newId(), prevId:prev ? prev.id : null,
+    d:av ? JSON.parse(JSON.stringify({data:av.data, sexo:av.sexo || sexo, idade:av.idade ?? f.idade ?? '', peso:av.peso ?? '', altura:av.altura ?? f.altura ?? '', perim:av.perim || {}, dobras:av.dobras || {}, fotos:av.fotos || {}, obs:av.obs || '', protocolo:avProtoDe(av) || 'p7'}))
+      : {data:today(), sexo, idade:f.idade ?? (prev && prev.idade) ?? '', peso:'', altura:f.altura ?? (prev && prev.altura) ?? '', perim:{}, dobras:{}, fotos:{}, obs:'', protocolo:(prev && avProtoDe(prev)) || 'p7'}};
+  go('avform');
+}
+const guardaAvf = () => { try { if (S.avf && !S.avf.editId) localStorage.setItem('tc-avf', JSON.stringify(S.avf)); } catch(e){} };
+function avFormView(){
+  const F = S.avf; if (!F){ go('ficha'); return el('div'); }
+  const D = F.d, id = F.uid, prev = (S.fichaAvs || []).find(a => a.id === F.prevId) || null, wrap = el('div');
+  const sair = () => confirmSheet('Sair da avaliação?', F.editId ? 'As mudanças não salvas serão perdidas.' : 'O que você preencheu fica guardado neste aparelho para continuar depois.', () => { S.avf = null; openFicha(id); }, 'Sair');
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'}, el('button',{class:'link', text:'‹ Sair', onclick:sair}),
+    el('h2',{style:'margin:0;flex:1;min-width:0', text:(F.editId ? 'Editar avaliação' : 'Nova avaliação')+' · '+nick(id)})));
+  if (!D.sexo){
+    wrap.append(el('div',{class:'card pad', style:'margin-top:12px'}, el('div',{class:'nm', text:'Qual o sexo do aluno?'}), el('div',{class:'mut', style:'font-size:13px;margin:4px 0 10px', text:'Muda as fórmulas das dobras e as fotos de pose.'}),
+      el('div',{class:'chips'}, ...[['F','Feminino'],['M','Masculino']].map(([k, l]) => el('button',{class:'chip', text:l, onclick:() => { D.sexo = k; guardaAvf(); const cur = S.fichas.get(id) || {}; if (!cur.sexo) S.db.doc('fichas/'+id).set({...cur, sexo:k}).catch(() => {}); render(); }})))));
+    return wrap;
+  }
+  const bar = el('div',{class:'avf-bar'});
+  const atualiza = () => {
+    const r = avCalc(D), pp = prev ? {pg:avNum(prev.pg)} : null;
+    const it = (l, v) => el('div',{}, el('span',{text:l}), el('b',{text:v}));
+    bar.replaceChildren(it('Σ dobras', r.soma != null ? fmt(r.soma, 0) : '–'),
+      el('div',{}, el('span',{text:'% gordura'}), el('b',{text:r.pg != null ? fmt(r.pg, 2)+'%' : '–'}), r.pg != null && pp && pp.pg != null ? el('i',{style:'color:'+(r.pg <= pp.pg ? '#30a46c' : '#e5484d'), text:(r.pg - pp.pg > 0 ? '+' : '−')+fmt(Math.abs(r.pg - pp.pg), 2)}) : null),
+      it('M. gorda', r.kgG != null ? fmt(r.kgG, 1) : '–'), it('M. magra', r.kgM != null ? fmt(r.kgM, 1) : '–'), it('IMC', r.imc != null ? fmt(r.imc, 1) : '–'));
+    guardaAvf();
+  };
+  const campo = (grp, k, ph, cls) => { const v = grp ? D[grp][k] : D[k];
+    return el('input',{class:cls || '', inputmode:k === 'data' ? null : 'decimal', type:k === 'data' ? 'date' : 'text', value:v ?? '', placeholder:ph || '',
+      oninput: e => { const x = e.target.value; if (grp){ if (x === '') delete D[grp][k]; else D[grp][k] = x; } else D[k] = x; atualiza(); },
+      onblur: e => { if (grp === 'perim' && /D$/.test(k)){ const par = k.replace(/D$/, 'E'); if (e.target.value && (D.perim[par] == null || D.perim[par] === '')){ D.perim[par] = e.target.value; const o = e.target.parentNode.querySelector('[data-par]'); if (o) o.value = e.target.value; atualiza(); } } }}); };
+  const ant = (grp, k) => prev && prev[grp] && prev[grp][k] != null && prev[grp][k] !== '' ? 'ant.: '+prev[grp][k] : '';
+  const linha = (lbl, sub, ...inps) => el('div',{class:'avf-meas'}, el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', style:'font-size:15px', text:lbl}), sub ? el('div',{class:'mut', style:'font-size:12px', text:sub}) : null), ...inps);
+  // dados
+  wrap.append(el('div',{class:'mut', style:'margin:6px 2px 0;font-size:13px', text:(D.sexo === 'M' ? 'Masculino' : 'Feminino')+(prev ? ' · comparando com '+fmtDate(prev.data) : ' · primeira avaliação')}));
+  wrap.append(el('div',{class:'nm', style:'margin:14px 2px 6px', text:'Dados'}), el('div',{class:'card pad avf-grid'},
+    el('div',{}, el('label',{text:'Data'}), campo(null, 'data')), el('div',{}, el('label',{text:'Idade'}), campo(null, 'idade', 'anos')),
+    el('div',{}, el('label',{text:'Peso (kg)'}), campo(null, 'peso', prev && prev.peso != null ? 'ant.: '+prev.peso : '')), el('div',{}, el('label',{text:'Altura (cm)'}), campo(null, 'altura'))));
+  // perímetros (fita primeiro)
+  const per = el('div',{class:'card pad'});
+  for (const [k, l, bi] of avPerimDe(D.sexo)){
+    if (bi){ const e = campo('perim', k+'E', 'E', 'avf-in'); e.dataset.par = '1';
+      per.append(linha(l, prev && (prev.perim || {})[k+'D'] != null ? 'ant.: D '+prev.perim[k+'D']+' / E '+((prev.perim || {})[k+'E'] ?? '–') : (k === 'bracoC' ? 'opcional' : ''), campo('perim', k+'D', 'D', 'avf-in'), e)); }
+    else per.append(linha(l, ant('perim', k), campo('perim', k, '', 'avf-in')));
+  }
+  wrap.append(el('div',{class:'nm', style:'margin:16px 2px 6px', text:'Perímetros (cm)'}), per);
+  // dobras (adipômetro), na ordem de coleta
+  const dob = el('div',{class:'card pad'}), linhasD = {};
+  const protoChips = el('div',{class:'chips', style:'margin-bottom:8px'});
+  const drawP = () => { protoChips.replaceChildren(...Object.entries(AV_PROTOS).map(([k, P]) => el('button',{class:'chip'+(D.protocolo === k ? ' on' : ''), text:P.nome.replace(' dobras', ''), onclick:() => { D.protocolo = k; drawP(); }})));
+    const need = AV_PROTOS[D.protocolo || 'p7'][D.sexo]; for (const [k, r] of Object.entries(linhasD)) r.style.display = need.includes(k) ? '' : 'none'; atualiza(); };
+  dob.append(protoChips);
+  for (const [k, l] of AV_DOBRAS){ const r = linha(l, ant('dobras', k), campo('dobras', k, '', 'avf-in')); linhasD[k] = r; dob.append(r); }
+  wrap.append(el('div',{class:'nm', style:'margin:16px 2px 6px', text:'Dobras cutâneas (mm)'}), dob);
+  // fotos de pose
+  const poses = AV_POSES[D.sexo], fotosBox = el('div',{class:'avf-fotos'});
+  const enviar = async (pose, file) => {
+    const path = 'avs/'+id+'/'+F.avId+'/'+pose+'.jpg';
+    const up = await FOTOS().upload(path, await fotoLeve(file), {contentType:'image/jpeg', upsert:true}); if (up.error) throw up.error;
+    urlCache.delete(path); D.fotos[pose] = path; guardaAvf();
+  };
+  const drawF = () => fotosBox.replaceChildren(...poses.map(([k, l]) => {
+    const inp = el('input',{type:'file', accept:'image/*', style:'display:none', onchange: async e => { const fl = e.target.files[0]; if (!fl) return; box.classList.add('env'); await w(() => enviar(k, fl), l+' ✓'); drawF(); }});
+    const box = el('div',{class:'avf-ph', onclick:() => inp.click()}, el('div',{class:'cap', text:l}), inp);
+    if (D.fotos[k]){ const im = el('img',{alt:''}); fotoUrl(D.fotos[k]).then(u => { if (u) im.src = u; }); box.prepend(im);
+      box.append(el('button',{class:'x', text:'×', onclick: e => { e.stopPropagation(); delete D.fotos[k]; guardaAvf(); drawF(); }})); }
+    else box.prepend(el('span',{class:'mut', text:'📷'}));
+    return box; }));
+  drawF();
+  const multi = el('input',{type:'file', accept:'image/*', multiple:true, style:'display:none', onchange: async e => {
+    const fs = [...e.target.files].slice(0, poses.length); if (!fs.length) return;
+    await w(async () => { for (let i = 0; i < fs.length; i++) await enviar(poses[i][0], fs[i]); }, fs.length+' fotos ✓'); drawF(); }});
+  wrap.append(el('div',{class:'nm', style:'margin:16px 2px 6px', text:'Fotos · '+poses.length+' poses'}),
+    el('button',{class:'btn ghost sm', style:'width:100%;margin-bottom:8px', text:'📷 Escolher as '+poses.length+' fotos de uma vez', onclick:() => multi.click()}), multi,
+    el('div',{class:'mut', style:'font-size:12px;margin:0 2px 8px', text:'Na ordem: '+poses.map(p => p[1].toLowerCase()).join(', ')+'. Ou toque em cada uma para tirar ou escolher.'}), fotosBox);
+  const obs = el('textarea',{rows:3, placeholder:'Ex.: retenção, semana de recovery…', value:D.obs || '', oninput: e => { D.obs = e.target.value; guardaAvf(); }});
+  wrap.append(el('div',{class:'nm', style:'margin:16px 2px 6px', text:'Observações'}), obs);
+  const salvar = el('button',{class:'btn', style:'width:auto;flex:none;padding:12px 22px', text:'Salvar', onclick: async () => {
+    if (avNum(D.peso) == null) return toast('Preencha pelo menos o peso');
+    salvar.disabled = true;
+    const r = avCalc(D), need = AV_PROTOS[D.protocolo || 'p7'][D.sexo], dobras = {}, perim = {};
+    for (const [k, v] of Object.entries(D.dobras)) if (avNum(v) != null && need.includes(k)) dobras[k] = avNum(v);
+    for (const [k, v] of Object.entries(D.perim)) if (avNum(v) != null) perim[k] = avNum(v);
+    const old = F.editId ? ((S.fichaAvs || []).find(a => a.id === F.editId) || {}) : {};
+    const {id:_i, ...oldD} = old;
+    const doc = {...oldD, data:D.data || today(), nome:nick(id), sexo:D.sexo, idade:avNum(D.idade), altura:avNum(D.altura), peso:avNum(D.peso), protocolo:D.protocolo, proto:r.proto || oldD.proto || null,
+      pg:r.pg, kgG:r.kgG, kgM:r.kgM, soma:r.soma, imc:r.imc, rcq:r.rcq, dobras, perim, fotos:D.fotos, obs:(D.obs || '').trim(), src:oldD.src || 'club', pub:true};
+    const ok = await w(async () => {
+      await S.db.doc('fichas/'+id+'/avs/'+F.avId).set(doc);
+      const cur = S.fichas.get(id) || {}, upd = {...cur};
+      if (!cur.lastAv || doc.data >= cur.lastAv) upd.lastAv = doc.data;
+      if (doc.altura) upd.altura = doc.altura; if (doc.idade) upd.idade = doc.idade; if (!cur.sexo) upd.sexo = doc.sexo;
+      await S.db.doc('fichas/'+id).set(upd); S.fichas.set(id, upd);
+    }, 'Avaliação salva ✓');
+    salvar.disabled = false;
+    if (ok){ try { localStorage.removeItem('tc-avf'); } catch(e){} S.avf = null; openFicha(id); }
+  }});
+  wrap.append(el('div',{class:'avf-foot'}, bar, salvar));
+  drawP();
+  return wrap;
+}
+
+// ---------- anamnese da avaliação (o professor preenche junto com o aluno; só o professor vê) ----------
+const ANAM_PROF = [
+  {sec:'Objetivo e histórico'},
+  {k:'objetivo', t:'chips', multi:1, l:'Objetivo', o:['Emagrecimento','Hipertrofia','Estética','Saúde','Performance','Competição']},
+  {k:'tempoTreino', t:'text', l:'Há quanto tempo treina'},
+  {k:'freq', t:'chips', l:'Treinos por semana', o:['0','1','2','3','4','5','6','7']},
+  {k:'pausa', t:'yn', l:'Pausa recente nos treinos?', d:'Quanto tempo / motivo'},
+  {sec:'Saúde'},
+  {k:'lesoes', t:'yn', l:'Lesões ou dores atuais', d:'Onde / desde quando'},
+  {k:'cirurgias', t:'yn', l:'Cirurgias', d:'Qual / quando'},
+  {k:'pressao', t:'yn', l:'Pressão alta'}, {k:'diabetes', t:'yn', l:'Diabetes'}, {k:'cardiaco', t:'yn', l:'Problema cardíaco'},
+  {k:'colesterol', t:'yn', l:'Colesterol ou triglicerídeos alterados'},
+  {k:'medicamentos', t:'yn', l:'Medicamentos em uso', d:'Quais'}, {k:'suplementos', t:'yn', l:'Suplementos', d:'Quais'},
+  {k:'liberacao', t:'chips', l:'Liberação médica', o:['Não necessária','Apresentou','Pendente']},
+  {sec:'PAR-Q'},
+  ...PARQ.map((l, i) => ({k:'parq'+(i+1), t:'yn', l:(i+1)+'. '+l})),
+  {sec:'Rotina'},
+  {k:'sonoHoras', t:'num', l:'Sono (horas por noite)'}, {k:'sonoQual', t:'chips', l:'Qualidade do sono (1 a 5)', o:['1','2','3','4','5']},
+  {k:'estresse', t:'chips', l:'Estresse (1 a 5)', o:['1','2','3','4','5']}, {k:'trabalho', t:'chips', l:'Trabalho', o:['Sentado','Em pé','Misto']},
+  {k:'agua', t:'num', l:'Água por dia (litros)'}, {k:'alcool', t:'chips', l:'Álcool', o:['Não','Social','Frequente']}, {k:'fumo', t:'yn', l:'Fuma'},
+  {k:'refeicoes', t:'chips', l:'Refeições por dia', o:['1-2','3','4','5','6+']}, {k:'restricao', t:'yn', l:'Restrição ou intolerância alimentar', d:'Qual'},
+  {sec:'Mulheres', sexo:'F'},
+  {k:'ciclo', t:'yn', l:'Ciclo menstrual regular', sexo:'F'}, {k:'anticoncepcional', t:'yn', l:'Usa anticoncepcional', d:'Qual', sexo:'F'},
+  {k:'gestacao', t:'chips', l:'Gestação', o:['Não','Gestante','Pós-parto'], sexo:'F'},
+  {sec:'Fechamento'},
+  {k:'disponibilidade', t:'text', l:'Disponibilidade (dias e horários)'}, {k:'obs', t:'area', l:'Observações'}
+];
+async function anamProfSheet(id){
+  let A = {};
+  try { const d = await S.db.doc('fichas/'+id+'/anamnese/prof').get(); if (d.exists) A = d.data().r || {}; } catch(e){}
+  const sx = sexoDe(id) || 'F', box = el('div');
+  const vv = k => (A[k] || {}).v, set = (k, v, det) => { A[k] = {...(A[k] || {}), v}; if (det !== undefined) A[k].d = det; };
+  for (const q of ANAM_PROF){
+    if (q.sexo && q.sexo !== sx) continue;
+    if (q.sec){ box.append(el('div',{class:'nm', style:'margin:16px 0 4px', text:q.sec})); continue; }
+    const row = el('div',{style:'padding:8px 0;border-top:1px solid var(--line)'}, el('div',{style:'font-size:14px;margin-bottom:6px;line-height:1.35', text:q.l}));
+    if (q.t === 'chips' || q.t === 'yn'){
+      const ops = q.t === 'yn' ? ['Não','Sim'] : q.o, ch = el('div',{class:'chips'}), det = el('input',{placeholder:q.d || '', value:(A[q.k] || {}).d || '', style:'margin-top:6px', oninput: e => { A[q.k] = {...(A[q.k] || {}), d:e.target.value}; }});
+      const draw = () => { const cur = vv(q.k); ch.replaceChildren(...ops.map(o => { const on = q.multi ? (cur || []).includes(o) : cur === o;
+        return el('button',{class:'chip'+(on ? ' on' : ''), style:q.t === 'yn' && o === 'Sim' && on && /^parq/.test(q.k) ? 'background:#dc2626;border-color:#dc2626' : '', text:o, onclick:() => {
+          if (q.multi){ const s2 = new Set(cur || []); s2.has(o) ? s2.delete(o) : s2.add(o); set(q.k, [...s2]); } else set(q.k, on ? null : o); draw(); }}); }));
+        det.style.display = q.d && vv(q.k) === 'Sim' ? '' : 'none'; };
+      draw(); row.append(ch); if (q.d) row.append(det);
+    } else if (q.t === 'area') row.append(el('textarea',{rows:3, value:vv(q.k) || '', oninput: e => set(q.k, e.target.value)}));
+    else row.append(el('input',{inputmode:q.t === 'num' ? 'decimal' : null, value:vv(q.k) || '', oninput: e => set(q.k, e.target.value)}));
+    box.append(row);
+  }
+  sheet('📋 Anamnese da avaliação · '+nick(id), el('div',{},
+    el('div',{class:'mut', style:'font-size:13px;line-height:1.45', text:'Para preencher com o aluno no dia da avaliação. Só você vê.'}), box,
+    el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar anamnese', onclick: async () => {
+      const ok = await w(() => S.db.doc('fichas/'+id+'/anamnese/prof').set({r:A, em:today()}), 'Anamnese salva ✓'); if (ok) closeSheet(); }}),
+    el('div',{style:'height:12px'})));
+}
+
+// ---------- PDF: escolher recado e fotos para comparar ----------
+function avPdfSheet(id, nome, avs){
+  const ord = [...avs].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  const last = ord[ord.length-1]; if (!last) return toast('Nenhuma avaliação ainda');
+  const comFoto = ord.filter(a => a.fotos && Object.keys(a.fotos).length);
+  let antId = comFoto.length > 1 ? comFoto[0].id : null, depId = comFoto.length ? comFoto[comFoto.length-1].id : null;
+  const recado = el('textarea',{rows:6, value:last.msg || avMsgAuto(nome, ord)});
+  const selA = el('select',{}, el('option',{value:'', text:'Sem comparação'}), ...comFoto.map(a => el('option',{value:a.id, text:fmtDate(a.data), selected:a.id === antId ? true : null})));
+  const selD = el('select',{}, ...comFoto.map(a => el('option',{value:a.id, text:fmtDate(a.data), selected:a.id === depId ? true : null})));
+  sheet('📄 PDF da avaliação', el('div',{},
+    el('label',{text:'Recado para o aluno'}), recado,
+    el('button',{class:'link', style:'font-size:13px;margin:4px 0 8px', text:'↻ Gerar recado automático de novo', onclick:() => { recado.value = avMsgAuto(nome, ord); }}),
+    comFoto.length ? el('div',{}, el('label',{text:'Comparar fotos'}), el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('div',{class:'mut', style:'font-size:12px', text:'Antes'}), selA), el('div',{style:'flex:1'}, el('div',{class:'mut', style:'font-size:12px', text:'Depois'}), selD))) : el('div',{class:'mut', style:'font-size:13px', text:'Sem fotos nas avaliações para comparar.'}),
+    el('div',{class:'mut', style:'font-size:12px;margin-top:8px', text:'O recado fica salvo na avaliação: o aluno também vê no PDF que ele baixa.'}),
+    el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Gerar PDF', onclick: async () => {
+      const msg = recado.value.trim();
+      if (msg !== (last.msg || '')){ const {id:_i, ...d} = last; await S.db.doc('fichas/'+id+'/avs/'+last.id).set({...d, msg}).catch(() => {}); last.msg = msg; }
+      closeSheet();
+      baixarAvPdf(nome, ord, {msg, ant:ord.find(a => a.id === selA.value) || null, dep:ord.find(a => a.id === selD.value) || null});
+    }}), el('div',{style:'height:12px'})));
+}
+async function fotoBitmap(path){
+  try { const {data, error} = await FOTOS().download(path); if (error || !data) return null; return await createImageBitmap(data); } catch(e){ return null; }
 }
 // ---------- modo aula: o treino do aluno grande e claro, um exercício por vez, para usar no personal ----------
 function modoAula(uid, ti, ei, tid){
@@ -3809,7 +4228,16 @@ function fichaView(){
   const id = S.fichaUser; const wrap = el('div');
   wrap.append(el('button',{class:'link', text:'‹ Alunos', onclick:() => go('area')}));
   wrap.append(el('div',{class:'row', style:'margin:10px 0 12px'}, avatar(id), el('h2',{text:nick(id), style:'margin:0'})));
-  wrap.append(el('button',{class:'btn', style:'width:100%;margin:0 0 12px;font-size:17px;padding:14px', text:'🏋️ Modo aula', onclick:() => modoAula(id)}));
+  if (ehPre(id)) wrap.append(el('div',{class:'card pad', style:'margin-bottom:12px'}, el('div',{class:'nm', text:'👤 Sem login no app'}),
+    el('div',{class:'mut', style:'font-size:13px;margin-top:4px;line-height:1.45', text:'Só você vê este aluno. Quando ele criar a conta no app, toque em "Ligar a uma conta" e tudo vai para ele.'}),
+    el('div',{class:'row', style:'gap:8px;margin-top:10px'}, el('button',{class:'btn ghost sm', style:'flex:1', text:'🔗 Ligar a uma conta', onclick:() => ligarSheet(id)}),
+      el('button',{class:'link', style:'color:var(--mut);font-size:13px', text:'apagar', onclick:() => confirmSheet('Apagar '+nick(id)+'?', 'Some a ficha, as avaliações e os treinos deste cadastro sem login.', async () => {
+        const ok = await w(async () => { const {data} = await sb.from('docs').select('path').or('path.like.fichas/'+id+'/%,path.like.treinos/'+id+'/%,path.like.sessoes/'+id+'/%'); for (const r of (data || [])) await S.db.doc(r.path).delete(); await S.db.doc('fichas/'+id).delete(); S.fichas.delete(id); }, 'Apagado');
+        if (ok) go('area'); }, 'Apagar')}))));
+  wrap.append(el('div',{class:'row', style:'gap:8px;margin:0 0 12px'},
+    el('button',{class:'btn', style:'flex:1;font-size:16px;padding:14px', text:'📏 Nova avaliação', onclick:() => abrirAvForm(id, null)}),
+    el('button',{class:'btn ghost', style:'flex:1;font-size:16px;padding:14px', text:'🏋️ Modo aula', onclick:() => modoAula(id)})));
+  wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'✏️ Dados do aluno (sexo, idade, altura, WhatsApp)', onclick:() => alunoSheet(id)}));
   wrap.append(el('div',{class:'chips', style:'margin-bottom:14px'},
     el('button',{class:'chip'+(S.areaView==='edit'?' on':''), text:'✏️ Editar ficha', onclick:() => { S.areaView = 'edit'; render(); }}),
     el('button',{class:'chip'+(S.areaView==='prev'?' on':''), text:'👁 Ver como o aluno', onclick:() => { S.areaView = 'prev'; render(); }})));
@@ -3885,22 +4313,28 @@ function fichaView(){
       el('div',{class:'mut', style:'font-size:12px;margin-top:8px', text: S.dLogs ? 'O aluno ainda não marcou refeições feitas.' : 'Carregando adesão…'}),
     el('button',{class:'btn sm', style:'width:100%;margin-top:10px', text:'Montar / editar plano alimentar', onclick:() => openDieta(id)})));
   wrap.append(el('div',{class:'row', style:'gap:8px;margin-top:12px'},
-    el('button',{class:'btn ghost sm', style:'flex:1', text:'💬 Mensagem'+(S.chat && naoLidas(id) ? ' ('+naoLidas(id)+')' : ''), onclick:() => abrirChat(id)}),
-    el('button',{class:'btn ghost sm', style:'flex:1', text:'📝 Anamnese', onclick:() => abrirAnamnese(id)})));
-  wrap.append(habitosFichaCard(id));
+    ehPre(id) ? null : el('button',{class:'btn ghost sm', style:'flex:1', text:'💬 Mensagem'+(S.chat && naoLidas(id) ? ' ('+naoLidas(id)+')' : ''), onclick:() => abrirChat(id)}),
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'📋 Anamnese da avaliação', onclick:() => anamProfSheet(id)}),
+    ehPre(id) ? null : el('button',{class:'btn ghost sm', style:'flex:1', text:'📝 Do aluno', onclick:() => abrirAnamnese(id)})));
+  if (!ehPre(id)) wrap.append(habitosFichaCard(id));
   // avaliações
   const avs = S.fichaAvs;
-  const ac = el('div',{class:'card pad'}, el('div',{class:'row'}, el('div',{class:'nm', text:'Avaliações publicadas'}), el('button',{class:'btn sm', style:'margin-left:auto', text:'📥 Colar do app', onclick:() => pasteAv(id)})));
+  const ac = el('div',{class:'card pad'}, el('div',{class:'row'}, el('div',{class:'nm', text:'📏 Avaliações'}), el('button',{class:'btn sm', style:'margin-left:auto', text:'＋ Nova', onclick:() => abrirAvForm(id, null)})));
   if (avs == null) ac.append(el('div',{class:'mut', style:'padding-top:10px', text:'Carregando…'}));
-  else if (!avs.length) ac.append(el('div',{class:'mut', style:'padding-top:10px;line-height:1.45', text:'Nenhuma ainda. No app de avaliação, abra a avaliação, toque em "Enviar para o Travagli Club", copie o código e cole aqui.'}));
+  else if (!avs.length) ac.append(el('div',{class:'mut', style:'padding-top:10px;line-height:1.45', text:'Nenhuma ainda. Toque em "＋ Nova" para lançar a primeira.'}));
   else for (const a of avs.slice().reverse()) ac.append(el('div',{class:'pick'}, el('div',{}, el('div',{class:'nm', text:fmtDate(a.data)}), el('div',{class:'mut', text:fmt(a.peso,1)+' kg · '+fmt(a.pg,2)+'% gordura'+(a.fotos && Object.keys(a.fotos).length ? ' · 📸 '+Object.keys(a.fotos).length : '')})),
-    el('button',{class:'link', style:'margin-left:auto;font-size:13px;white-space:nowrap', text:'📸 fotos', onclick:() => fotosAv(id, a)}),
+    el('button',{class:'link', style:'margin-left:auto;font-size:13px;white-space:nowrap', text:'editar', onclick:() => abrirAvForm(id, a)}),
+    el('button',{class:'link', style:'margin-left:12px;font-size:13px;white-space:nowrap', text:'📸 fotos', onclick:() => fotosAv(id, a)}),
     el('button',{class:'link', style:'margin-left:12px;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover a avaliação de '+fmtDate(a.data)+'?', 'Ela some da área do aluno. No app de avaliação ela continua salva.', async () => { await w(() => S.db.doc('fichas/'+id+'/avs/'+a.id).delete(), 'Avaliação removida'); await syncLastAv(id, avs.filter(x => x.id !== a.id)); })})));
+  if (avs && avs.length) ac.append(el('div',{class:'row', style:'gap:8px;margin-top:10px'},
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'📄 PDF da avaliação', onclick:() => avPdfSheet(id, nick(id), avs)}),
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'📋 Todas', onclick:() => todasAvs(avs)})),
+    el('button',{class:'link', style:'font-size:12px;color:var(--mut);margin-top:8px', text:'📥 Colar código do app antigo', onclick:() => pasteAv(id)}));
   wrap.append(ac);
   wrap.append(el('div',{class:'card pad'}, el('div',{class:'nm', text:'🏋️ Treino'}), el('div',{style:'height:8px'}), treino,
     el('div',{class:'nm', style:'margin-top:16px', text:'🥗 Plano alimentar'}), el('div',{style:'height:8px'}), dieta,
     el('div',{class:'nm', style:'margin-top:16px', text:'💬 Orientações'}), el('div',{style:'height:8px'}), orient));
-  wrap.append(save, el('div',{class:'mut', style:'margin-top:10px;text-align:center', text:'O aluno vê tudo isso na aba "Meu plano". Fotos e anamnese não vêm para cá.'}));
+  wrap.append(save, el('div',{class:'mut', style:'margin-top:10px;text-align:center', text:'O aluno vê tudo isso na aba "Meu plano". A anamnese da avaliação só você vê.'}));
   return wrap;
 }
 async function syncLastAv(id, avs){
@@ -3937,7 +4371,7 @@ function importarFotosAvs(){
     for (const [k, l] of Object.entries(dadosAvs)) if (l && l.length && !porAluno.has(k)) porAluno.set(k, {});
     for (const [k, l] of Object.entries(dadosAvs)) for (const v of (l || [])) { const a = porAluno.get(k); if (a && !a[v.data]) a[v.data] = {}; }
     if (!porAluno.size){ toast('Nenhuma foto no arquivo'); return; }
-    const ids = [...S.members.keys()].filter(id => id !== S.me).sort((a,b) => nick(a).localeCompare(nick(b)));
+    const ids = [...S.members.keys(), ...preAlunos()].filter(id => id !== S.me).sort((a,b) => nick(a).localeCompare(nick(b)));
     const nomes = id => [(S.fichas.get(id) || {}).avNome, nick(id), (S.members.get(id) || {}).nome].filter(Boolean).map(slugNome);
     // acha o aluno: nome igual, começo igual, ou nome parecido (palavras em comum: "Joel Junior" ↔ "Junior", "Thaís Santana" ↔ "Thais Mendes")
     const achar = slug => {
