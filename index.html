@@ -5885,36 +5885,31 @@ function beginLivre(){
   S.tlog = {id:newId(), tipo:'cardio', livre:true, nome:'Cardio por conta', t:{}, mod:(ult && ult.mod) || 'Corrida', date:today(), km:'', tempo:'', fc:'', rpe:'', obs:'', volta:S.tab};
   go('tlog');
 }
-function cxLivreView(wrap, sessoes){
-  const livres = sessoes.filter(x => x.tipo === 'cardio' && x.livre).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.ts || 0) - (a.ts || 0));
-  const ini = weekStart(today()), sem = livres.filter(x => (x.date || '') >= ini);
-  const soma = l => ({km:l.reduce((a, x) => a + (+x.km || 0), 0), seg:l.reduce((a, x) => a + (+x.seg || 0), 0)});
+function cxLivreCard(sessoes){
+  const ini = weekStart(today());
+  const sem = sessoes.filter(x => x.tipo === 'cardio' && x.livre && (x.date || '') >= ini).sort((a, b) => (a.ts || 0) - (b.ts || 0));
   const hs = seg => { const m = Math.round(seg/60); return m >= 60 ? Math.floor(m/60)+'h'+pad(m%60) : m+' min'; };
-  const ss = soma(sem);
-  wrap.append(el('div',{class:'mut', style:'font-size:13px;margin:0 2px 10px;line-height:1.45', text:'Fez um cardio por conta, fora da planilha? Anote aqui (corrida, caminhada, bike…) e veja quanto fez na semana.'}));
-  wrap.append(el('div',{class:'rec', style:'grid-template-columns:1fr 1fr 1fr;margin:0 0 12px'},
-    el('div',{}, el('b',{text:hs(ss.seg)}), el('span',{text:'tempo na semana'})),
-    el('div',{}, el('b',{text:fmt(ss.km, 1)}), el('span',{text:'km na semana'})),
-    el('div',{}, el('b',{text:String(sem.length)}), el('span',{text:sem.length === 1 ? 'vez' : 'vezes'}))));
-  if (sem.length){
-    const porMod = {}; for (const x of sem){ const k = x.mod || 'Outro', a = porMod[k] || (porMod[k] = {n:0, km:0, seg:0}); a.n++; a.km += +x.km || 0; a.seg += +x.seg || 0; }
-    wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px'}, el('div',{class:'nm', style:'margin-bottom:4px', text:'Esta semana'}),
-      ...Object.entries(porMod).map(([k, a]) => el('div',{class:'row', style:'font-size:14px;padding:5px 0;border-top:1px solid var(--line)'}, el('span',{style:'flex:1', text:k+' · '+a.n+'x'}), el('span',{class:'mut', text:[a.km ? fmt(a.km, 1)+' km' : '', hs(a.seg)].filter(Boolean).join(' · ')})))));
-  }
-  wrap.append(el('button',{class:'btn', style:'width:100%;margin:0 0 14px', text:'＋ Anotar cardio', onclick:beginLivre}));
-  if (!livres.length){ wrap.append(el('div',{class:'card pad mut', style:'margin-bottom:12px;font-size:13px', text:'Nada anotado ainda.'})); return; }
-  // semanas anteriores, com o total de cada uma
-  const semanas = []; for (const x of livres.slice(0, 120)){ const k = weekStart(x.date || today()); let g = semanas.find(q => q.k === k); if (!g) semanas.push(g = {k, l:[]}); g.l.push(x); }
-  for (const g of semanas.slice(0, 8)){
-    const sg = soma(g.l);
-    wrap.append(el('div',{class:'row', style:'margin:10px 2px 6px;align-items:center'}, el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase', text: g.k === ini ? 'Esta semana' : 'Semana de '+fmtDate(g.k)}),
-      el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:[hs(sg.seg), sg.km ? fmt(sg.km, 1)+' km' : '', g.l.length+(g.l.length === 1 ? ' vez' : ' vezes')].filter(Boolean).join(' · ')})));
-    for (const x of g.l) wrap.append(el('div',{class:'card pad', style:'margin-bottom:8px'},
-      el('div',{class:'row', style:'align-items:center'}, el('b',{text:fmtDate(x.date)}), el('span',{class:'mut', style:'margin-left:8px;font-size:13px;flex:1;min-width:0', text:sessTipoTxt(x)}),
-        S.isOwner ? null : el('button',{class:'link', style:'color:var(--mut);font-size:12px', text:'apagar', onclick:() => confirmSheet('Apagar este cardio?', fmtDate(x.date)+' · '+sessTipoTxt(x), () => w(() => S.db.doc('sessoes/'+S.me+'/'+x.id).delete(), 'Apagado'), 'Apagar')})),
-      x.obs ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px;white-space:pre-wrap', text:x.obs}) : null));
-  }
-  wrap.append(el('div',{style:'height:80px'}));
+  const ult = sessoes.find(x => x.livre);
+  const tipo = el('select',{style:'flex:1.4;min-width:0'}, ...CX_MODS.map(m => el('option',{value:m, text:m, selected:(ult ? ult.mod : 'Corrida') === m ? true : null})));
+  const km = el('input',{inputmode:'decimal', placeholder:'km', style:'flex:1;min-width:0;text-align:center'});
+  const tempo = el('input',{inputmode:'numeric', placeholder:'min', style:'flex:1;min-width:0;text-align:center'});
+  const add = el('button',{class:'btn', style:'width:auto;flex:none;padding:10px 14px', text:'＋', onclick: async () => {
+    const k = parseFloat(String(km.value).replace(',', '.')) || 0, seg = durSeg(tempo.value);
+    if (!seg) return toast('Coloque o tempo (em minutos)');
+    add.disabled = true;
+    const id = newId(), data = {tipo:'cardio', livre:true, date:today(), ts:Date.now(), nome:'Por conta · '+tipo.value, mod:tipo.value, itens:[], seg, ...(k ? {km:k, pace:Math.round(seg/k)} : {})};
+    const ok = await w(() => S.db.doc('sessoes/'+S.me+'/'+id).set(data), 'Anotado ✓');
+    add.disabled = false;
+    if (ok){ if (!(S.sessoes || []).some(x => x.id === id)) S.sessoes = [{id, ...data}, ...(S.sessoes || [])]; render(); }
+  }});
+  const tot = {km:sem.reduce((a, x) => a + (+x.km || 0), 0), seg:sem.reduce((a, x) => a + (+x.seg || 0), 0)};
+  return el('div',{class:'card pad', style:'margin:0 0 12px'},
+    el('div',{class:'nm', style:'font-size:14px', text:'✍️ Cardio por conta (fora da planilha)'}),
+    el('div',{class:'row', style:'gap:6px;margin-top:8px;align-items:center'}, tipo, km, tempo, add),
+    ...sem.map(x => el('div',{class:'row', style:'font-size:13px;padding:6px 0;border-top:1px solid var(--line);margin-top:6px;align-items:center'},
+      el('span',{style:'flex:1', text:fmtDate(x.date)+' · '+(x.mod || 'Cardio')}), el('span',{class:'mut', text:[+x.km ? fmt(x.km, 1)+' km' : '', hs(x.seg || 0)].filter(Boolean).join(' · ')}),
+      S.isOwner ? null : el('button',{class:'link', style:'color:var(--mut);font-size:14px;margin-left:10px', text:'×', onclick:() => confirmSheet('Apagar?', fmtDate(x.date)+' · '+(x.mod || 'Cardio'), () => w(() => S.db.doc('sessoes/'+S.me+'/'+x.id).delete(), 'Apagado'), 'Apagar')}))),
+    sem.length ? el('div',{style:'font-size:13px;margin-top:6px;font-weight:700', text:'Semana: '+[tot.km ? fmt(tot.km, 1)+' km' : '', hs(tot.seg)].filter(Boolean).join(' · ')}) : null);
 }
 function tLogView(){
   const d = S.tlog; if (!d){ go('area'); return el('div'); }
@@ -6003,12 +5998,7 @@ function treinosAluno(wrap, lista, sessoes){
   const tab = S.trTab || 'musc';
   wrap.append(abasTipo(tab, k => { S.trTab = k; render(); }));
   const doTipo = lista.filter(t => tipoT(t) === tab);
-  if (tab === 'cardio'){
-    const sub = S.cxSub || (doTipo.length ? 'plano' : 'livre');
-    wrap.append(el('div',{class:'chips', style:'margin:0 0 12px'}, ...[['plano','📋 Planilha do Léo'],['livre','✍️ Por conta']].map(([k, l]) => el('button',{class:'chip'+(sub === k ? ' on' : ''), text:l, onclick:() => { S.cxSub = k; render(); }}))));
-    if (sub === 'livre') return cxLivreView(wrap, sessoes || []);
-    wrap.append(cxSemana((sessoes || []).filter(x => !x.livre)));
-  }
+  if (tab === 'cardio'){ wrap.append(cxSemana((sessoes || []).filter(x => !x.livre))); wrap.append(cxLivreCard(sessoes || [])); }
   if (tab === 'hyrox' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar os treinos em PDF', onclick:() => gerarPdfHyrox(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (tab === 'cardio' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar a planilha em PDF', onclick:() => gerarPdfCorrida(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (!doTipo.length){
