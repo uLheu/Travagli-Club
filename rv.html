@@ -3630,6 +3630,17 @@ function avPaginas(nome, avs, extra){
 async function baixarAvPdf(nome, avs, extra){
   toast('Gerando o PDF…');
   try {
+    await avxCarregar();
+    const ord = [...avs].sort((a, b) => (a.data || '').localeCompare(b.data || '')), u = ord[ord.length-1] || {};
+    const al = {id:null, nome, sexo:u.sexo || 'F', idade:u.idade ?? null, altura:u.altura ?? null, resp:'leo', anamnese:null};
+    const bytes = await AVX.pdfDoAluno(AVX_H, AVX_CFG, al, ord);
+    entregarPdf(new Blob([bytes], {type:'application/pdf'}), 'Avaliação física - '+nome+'.pdf');
+  } catch(e){ console.warn(e); toast('Não consegui gerar o PDF.'); }
+}
+// PDF antigo do Club (não usado mais; ficou de reserva)
+async function baixarAvPdfVelho(nome, avs, extra){
+  toast('Gerando o PDF…');
+  try {
     const ord = [...avs].sort((a, b) => (a.data || '').localeCompare(b.data || ''));
     const ex = extra ? {...extra} : {};
     if (!extra){ const cf = ord.filter(a => a.fotos && Object.keys(a.fotos).length); if (cf.length > 1){ ex.ant = cf[0]; ex.dep = cf[cf.length-1]; } }
@@ -3967,6 +3978,86 @@ function ligarSheet(pid){
     el('div',{style:'height:12px'})));
 }
 
+// ---------- avaliação física: as mesmas telas e o mesmo PDF do app de avaliação (avx.js) ----------
+const AVX_CFG = {prof:{nome:'Roberta Vieira', logo:'builtin_rv', fundo:'escuro', destaque:'#b8945a', destaque2:'#f3dcae', instagram:'roh_personaltrainer', whatsapp:'+55 14 99863-7815'}, logos:{builtin_rv:'img/avx-rv.png'}, css:{bg:'#0d1117', card:'#161b22', card2:'#1d242d', line:'#2a323c', blue:'#b8945a', blue2:'#8f7040'}};
+const AVX_V = 1;
+let avxCarga = null, pdfLibCarga = null;
+function avxCarregar(){
+  if (window.AVX) return Promise.resolve();
+  if (!avxCarga) avxCarga = new Promise((ok, err) => { const s = document.createElement('script'); s.src = 'avx.js?v='+AVX_V; s.onload = ok; s.onerror = () => { avxCarga = null; err(new Error('avx')); }; document.head.appendChild(s); });
+  return avxCarga;
+}
+function pdfLib(){
+  if (window.PDFLib) return Promise.resolve();
+  if (!pdfLibCarga) pdfLibCarga = new Promise(ok => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'; s.onload = ok;
+    s.onerror = () => { const t = document.createElement('script'); t.src = 'https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js'; t.onload = ok; t.onerror = () => { pdfLibCarga = null; ok(); }; document.head.appendChild(t); }; document.head.appendChild(s); });
+  return pdfLibCarga;
+}
+async function avxLista(id){ const s = await S.db.collection('fichas/'+id+'/avs').get(); return s.docs.map(d => ({id:d.id, ...d.data()})); }
+async function avxUltimaData(id){
+  const lista = await avxLista(id), last = lista.map(a => a.data).filter(Boolean).sort().pop() || null;
+  const cur = S.fichas.get(id) || {};
+  if ((cur.lastAv || null) !== last){ const upd = {...cur, lastAv:last}; await S.db.doc('fichas/'+id).set(upd); S.fichas.set(id, upd); }
+}
+const AVX_H = {
+  avs: avxLista,
+  urlJa: p => { const c = urlCache.get(p); return c && c.ate > Date.now() ? c.url : null; },
+  url: p => fotoUrl(p),
+  novoId: () => newId(),
+  upload: async (id, avId, pose, blob) => {
+    const path = 'avs/'+id+'/'+avId+'/'+pose+'-'+Date.now().toString(36)+'.jpg';
+    const up = await FOTOS().upload(path, blob, {contentType:'image/jpeg', upsert:true}); if (up.error) throw up.error;
+    return path;
+  },
+  salvarAluno: async (id, d) => {
+    const cur = S.fichas.get(id) || {}, upd = {...cur, sexo:d.sexo, idade:d.idade, altura:d.altura, whatsapp:d.whatsapp};
+    if (cur.tipo || d.modalidade === 'consultoria') upd.tipo = d.modalidade === 'consultoria' ? 'Consultoria' : 'Personal';
+    if (ehPre(id)) upd.nome = d.nome; else upd.avNome = d.nome;
+    await S.db.doc('fichas/'+id).set(upd); S.fichas.set(id, upd);
+  },
+  salvarAnamnese: (id, an, em) => S.db.doc('fichas/'+id+'/anamnese/prof').set({r:an, em}),
+  salvarAv: async (id, avId, av) => {
+    const ref = S.db.doc('fichas/'+id+'/avs/'+avId), d0 = await ref.get(), o = d0.exists ? d0.data() : {};
+    const r = AVX.calc(av);
+    const doc = {...o, ...av, nome:o.nome || nick(id), proto:r.proto ? AVX.PROTOS[r.proto].nome : (o.proto || null), pg:r.pg, kgG:r.kgG, kgM:r.kgM, soma:r.soma, imc:r.imc, rcq:r.rcq, src:o.src || 'club', pub:o.pub ?? true};
+    await ref.set(doc);
+    const fica = Object.values(doc.fotos || {}), sai = Object.values(o.fotos || {}).filter(p => p && !fica.includes(p));
+    if (sai.length) FOTOS().remove(sai).catch(() => {});
+    const cur = S.fichas.get(id) || {}, upd = {...cur};
+    if (doc.altura) upd.altura = doc.altura; if (doc.idade) upd.idade = doc.idade; if (!cur.sexo) upd.sexo = doc.sexo;
+    if (!cur.lastAv || doc.data >= cur.lastAv) upd.lastAv = doc.data;
+    await S.db.doc('fichas/'+id).set(upd); S.fichas.set(id, upd);
+    if (o.data && o.data !== doc.data) await avxUltimaData(id);
+  },
+  excluirAv: async (id, avId, v) => {
+    await S.db.doc('fichas/'+id+'/avs/'+avId).delete();
+    const ps = Object.values((v && v.fotos) || {}).filter(Boolean); if (ps.length) FOTOS().remove(ps).catch(() => {});
+    await avxUltimaData(id);
+  },
+  salvarMsg: async (id, avId, msg) => { try { const ref = S.db.doc('fichas/'+id+'/avs/'+avId), d = await ref.get(); if (d.exists && (d.data().msg || '') !== msg) await ref.set({...d.data(), msg}); } catch(e){} },
+  salvarPdf: async (blob, nome) => entregarPdf(blob, nome),
+  pdfLib,
+  fechou: () => render()
+};
+async function avxAluno(id){
+  const f = S.fichas.get(id) || {};
+  let an = null, em = null;
+  try { const d = await S.db.doc('fichas/'+id+'/anamnese/prof').get(); if (d.exists){ an = d.data().r || null; em = d.data().em || null; } } catch(e){}
+  return {id, nome:f.avNome || f.nome || nick(id), sexo:sexoDe(id) || 'F', idade:f.idade ?? null, altura:f.altura ?? null, whatsapp:f.whatsapp || '', modalidade:f.tipo === 'Consultoria' ? 'consultoria' : 'personal', resp:'leo', anamnese:an, anamneseEm:em};
+}
+// abre a avaliação; tela: 'aluno', 'nova', 'editar', 'ver', 'anamnese', 'dados' ou 'pdf'
+async function avxAbrir(id, tela, avId){
+  const base = {v:'aluno', id}, pilha = [base];
+  if (tela === 'nova') pilha.push({v:'avForm', id});
+  else if (tela === 'editar') pilha.push({v:'avForm', id, av:avId});
+  else if (tela === 'ver') pilha.push({v:'avDet', id, av:avId});
+  else if (tela === 'anamnese') pilha.push({v:'anamnese', id});
+  else if (tela === 'dados') pilha.push({v:'alunoForm', id});
+  else if (tela === 'pdf') pilha.push({v:'relatorio'});
+  try { await avxCarregar(); await AVX.abrir(AVX_H, AVX_CFG, await avxAluno(id), pilha); }
+  catch(e){ console.warn(e); toast('Não consegui abrir a avaliação. Confira a internet.'); }
+}
+
 // ---------- lançar / editar avaliação ----------
 function abrirAvForm(id, av){
   const prev = (S.fichaAvs || []).filter(a => !av || (a.data || '') < (av.data || '')).pop() || null;
@@ -4236,7 +4327,7 @@ function fichaView(){
         const ok = await w(async () => { const {data} = await sb.from('docs').select('path').or('path.like.fichas/'+id+'/%,path.like.treinos/'+id+'/%,path.like.sessoes/'+id+'/%'); for (const r of (data || [])) await S.db.doc(r.path).delete(); await S.db.doc('fichas/'+id).delete(); S.fichas.delete(id); }, 'Apagado');
         if (ok) go('area'); }, 'Apagar')}))));
   wrap.append(el('div',{class:'row', style:'gap:8px;margin:0 0 12px'},
-    el('button',{class:'btn', style:'flex:1;font-size:16px;padding:14px', text:'📏 Nova avaliação', onclick:() => abrirAvForm(id, null)}),
+    el('button',{class:'btn', style:'flex:1;font-size:16px;padding:14px', text:'📏 Nova avaliação', onclick:() => avxAbrir(id, 'nova')}),
     el('button',{class:'btn ghost', style:'flex:1;font-size:16px;padding:14px', text:'🏋️ Modo aula', onclick:() => modoAula(id)})));
   wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:-4px 0 12px', text:'✏️ Dados do aluno (sexo, idade, altura, WhatsApp)', onclick:() => alunoSheet(id)}));
   wrap.append(el('div',{class:'chips', style:'margin-bottom:14px'},
@@ -4315,20 +4406,20 @@ function fichaView(){
     el('button',{class:'btn sm', style:'width:100%;margin-top:10px', text:'Montar / editar plano alimentar', onclick:() => openDieta(id)})));
   wrap.append(el('div',{class:'row', style:'gap:8px;margin-top:12px'},
     ehPre(id) ? null : el('button',{class:'btn ghost sm', style:'flex:1', text:'💬 Mensagem'+(S.chat && naoLidas(id) ? ' ('+naoLidas(id)+')' : ''), onclick:() => abrirChat(id)}),
-    el('button',{class:'btn ghost sm', style:'flex:1', text:'📋 Anamnese da avaliação', onclick:() => anamProfSheet(id)}),
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'📋 Anamnese da avaliação', onclick:() => avxAbrir(id, 'anamnese')}),
     ehPre(id) ? null : el('button',{class:'btn ghost sm', style:'flex:1', text:'📝 Do aluno', onclick:() => abrirAnamnese(id)})));
   if (!ehPre(id)) wrap.append(habitosFichaCard(id));
   // avaliações
   const avs = S.fichaAvs;
-  const ac = el('div',{class:'card pad'}, el('div',{class:'row'}, el('div',{class:'nm', text:'📏 Avaliações'}), el('button',{class:'btn sm', style:'margin-left:auto', text:'＋ Nova', onclick:() => abrirAvForm(id, null)})));
+  const ac = el('div',{class:'card pad'}, el('div',{class:'row'}, el('div',{class:'nm', text:'📏 Avaliações'}), el('button',{class:'btn sm', style:'margin-left:auto', text:'＋ Nova', onclick:() => avxAbrir(id, 'nova')})));
   if (avs == null) ac.append(el('div',{class:'mut', style:'padding-top:10px', text:'Carregando…'}));
   else if (!avs.length) ac.append(el('div',{class:'mut', style:'padding-top:10px;line-height:1.45', text:'Nenhuma ainda. Toque em "＋ Nova" para lançar a primeira.'}));
-  else for (const a of avs.slice().reverse()) ac.append(el('div',{class:'pick'}, el('div',{}, el('div',{class:'nm', text:fmtDate(a.data)}), el('div',{class:'mut', text:fmt(a.peso,1)+' kg · '+fmt(a.pg,2)+'% gordura'+(a.fotos && Object.keys(a.fotos).length ? ' · 📸 '+Object.keys(a.fotos).length : '')})),
-    el('button',{class:'link', style:'margin-left:auto;font-size:13px;white-space:nowrap', text:'editar', onclick:() => abrirAvForm(id, a)}),
-    el('button',{class:'link', style:'margin-left:12px;font-size:13px;white-space:nowrap', text:'📸 fotos', onclick:() => fotosAv(id, a)}),
-    el('button',{class:'link', style:'margin-left:12px;color:var(--mut);font-size:13px', text:'remover', onclick:() => confirmSheet('Remover a avaliação de '+fmtDate(a.data)+'?', 'Ela some da área do aluno. No app de avaliação ela continua salva.', async () => { await w(() => S.db.doc('fichas/'+id+'/avs/'+a.id).delete(), 'Avaliação removida'); await syncLastAv(id, avs.filter(x => x.id !== a.id)); })})));
+  else for (const a of avs.slice().reverse()) ac.append(el('div',{class:'pick', style:'cursor:pointer', onclick:() => avxAbrir(id, 'ver', a.id)}, el('div',{}, el('div',{class:'nm', text:fmtDate(a.data)}), el('div',{class:'mut', text:fmt(a.peso,1)+' kg · '+fmt(a.pg,2)+'% gordura'+(a.fotos && Object.keys(a.fotos).length ? ' · 📸 '+Object.keys(a.fotos).length : '')})),
+    el('button',{class:'link', style:'margin-left:auto;font-size:13px;white-space:nowrap', text:'editar', onclick: e => { e.stopPropagation(); avxAbrir(id, 'editar', a.id); }}),
+    el('button',{class:'link', style:'margin-left:12px;color:var(--mut);font-size:13px', text:'remover', onclick: e => { e.stopPropagation(); confirmSheet('Remover a avaliação de '+fmtDate(a.data)+'?', 'Ela some da área do aluno. No app de avaliação ela continua salva.', async () => { await w(() => S.db.doc('fichas/'+id+'/avs/'+a.id).delete(), 'Avaliação removida'); await syncLastAv(id, avs.filter(x => x.id !== a.id)); }); }})));
   if (avs && avs.length) ac.append(el('div',{class:'row', style:'gap:8px;margin-top:10px'},
-    el('button',{class:'btn ghost sm', style:'flex:1', text:'📄 PDF da avaliação', onclick:() => avPdfSheet(id, nick(id), avs)}),
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'📊 Evolução', onclick:() => avxAbrir(id, 'aluno')}),
+    el('button',{class:'btn ghost sm', style:'flex:1', text:'📄 Relatório PDF', onclick:() => avxAbrir(id, 'pdf')}),
     el('button',{class:'btn ghost sm', style:'flex:1', text:'📋 Todas', onclick:() => todasAvs(avs)})),
     el('button',{class:'link', style:'font-size:12px;color:var(--mut);margin-top:8px', text:'📥 Colar código do app antigo', onclick:() => pasteAv(id)}));
   wrap.append(ac);

@@ -85,5 +85,9 @@ for a, b in CORES:
 s = s.replace('</style>', "  .logo,.brand .logo{font-family:'Cormorant Garamond',serif!important;letter-spacing:3px}\n</style>", 1)
 troca('<meta name="theme-color" content="#0b0a09">', '<meta name="theme-color" content="#0b0a09">')
 
+# 7) avaliação física (avx.js): marca e cores do app de avaliação da Roberta
+s, n = re.subn(r"const AVX_CFG = \{.*?\};\n", lambda m: "const AVX_CFG = {prof:{nome:'Roberta Vieira', logo:'builtin_rv', fundo:'escuro', destaque:'#b8945a', destaque2:'#f3dcae', instagram:'roh_personaltrainer', whatsapp:'+55 14 99863-7815'}, logos:{builtin_rv:'img/avx-rv.png'}, css:{bg:'#0d1117', card:'#161b22', card2:'#1d242d', line:'#2a323c', blue:'#b8945a', blue2:'#8f7040'}};\n", s, count=1)
+if n != 1: sys.exit('gerar_rv: não achei o AVX_CFG')
+
 open(os.path.join(RAIZ, 'rv.html'), 'w', encoding='utf-8').write(s)
 print('rv.html gerado (%d KB)' % (len(s.encode('utf-8')) // 1024))
