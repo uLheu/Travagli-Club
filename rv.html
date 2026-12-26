@@ -5879,10 +5879,48 @@ function beginTipo(t){
   else S.tlog = {id:newId(), tipo:'cardio', treinoId:t.id || null, nome:rotuloT(t), t, date:today(), km:'', tempo:'', fc:'', rpe:'', obs:''};
   go('tlog');
 }
+// cardio que o aluno faz por conta (fora da planilha): ele anota para somar na semana
+const CX_MODS = ['Corrida','Caminhada','Bike','Esteira','Elíptico','Natação','Remo','Escada','Outro'];
+function beginLivre(){
+  const ult = (S.sessoes || []).find(x => x.livre);
+  S.tlog = {id:newId(), tipo:'cardio', livre:true, nome:'Cardio por conta', t:{}, mod:(ult && ult.mod) || 'Corrida', date:today(), km:'', tempo:'', fc:'', rpe:'', obs:'', volta:S.tab};
+  go('tlog');
+}
+function cxLivreView(wrap, sessoes){
+  const livres = sessoes.filter(x => x.tipo === 'cardio' && x.livre).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.ts || 0) - (a.ts || 0));
+  const ini = weekStart(today()), sem = livres.filter(x => (x.date || '') >= ini);
+  const soma = l => ({km:l.reduce((a, x) => a + (+x.km || 0), 0), seg:l.reduce((a, x) => a + (+x.seg || 0), 0)});
+  const hs = seg => { const m = Math.round(seg/60); return m >= 60 ? Math.floor(m/60)+'h'+pad(m%60) : m+' min'; };
+  const ss = soma(sem);
+  wrap.append(el('div',{class:'mut', style:'font-size:13px;margin:0 2px 10px;line-height:1.45', text:'Fez um cardio por conta, fora da planilha? Anote aqui (corrida, caminhada, bike…) e veja quanto fez na semana.'}));
+  wrap.append(el('div',{class:'rec', style:'grid-template-columns:1fr 1fr 1fr;margin:0 0 12px'},
+    el('div',{}, el('b',{text:hs(ss.seg)}), el('span',{text:'tempo na semana'})),
+    el('div',{}, el('b',{text:fmt(ss.km, 1)}), el('span',{text:'km na semana'})),
+    el('div',{}, el('b',{text:String(sem.length)}), el('span',{text:sem.length === 1 ? 'vez' : 'vezes'}))));
+  if (sem.length){
+    const porMod = {}; for (const x of sem){ const k = x.mod || 'Outro', a = porMod[k] || (porMod[k] = {n:0, km:0, seg:0}); a.n++; a.km += +x.km || 0; a.seg += +x.seg || 0; }
+    wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px'}, el('div',{class:'nm', style:'margin-bottom:4px', text:'Esta semana'}),
+      ...Object.entries(porMod).map(([k, a]) => el('div',{class:'row', style:'font-size:14px;padding:5px 0;border-top:1px solid var(--line)'}, el('span',{style:'flex:1', text:k+' · '+a.n+'x'}), el('span',{class:'mut', text:[a.km ? fmt(a.km, 1)+' km' : '', hs(a.seg)].filter(Boolean).join(' · ')})))));
+  }
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin:0 0 14px', text:'＋ Anotar cardio', onclick:beginLivre}));
+  if (!livres.length){ wrap.append(el('div',{class:'card pad mut', style:'margin-bottom:12px;font-size:13px', text:'Nada anotado ainda.'})); return; }
+  // semanas anteriores, com o total de cada uma
+  const semanas = []; for (const x of livres.slice(0, 120)){ const k = weekStart(x.date || today()); let g = semanas.find(q => q.k === k); if (!g) semanas.push(g = {k, l:[]}); g.l.push(x); }
+  for (const g of semanas.slice(0, 8)){
+    const sg = soma(g.l);
+    wrap.append(el('div',{class:'row', style:'margin:10px 2px 6px;align-items:center'}, el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase', text: g.k === ini ? 'Esta semana' : 'Semana de '+fmtDate(g.k)}),
+      el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:[hs(sg.seg), sg.km ? fmt(sg.km, 1)+' km' : '', g.l.length+(g.l.length === 1 ? ' vez' : ' vezes')].filter(Boolean).join(' · ')})));
+    for (const x of g.l) wrap.append(el('div',{class:'card pad', style:'margin-bottom:8px'},
+      el('div',{class:'row', style:'align-items:center'}, el('b',{text:fmtDate(x.date)}), el('span',{class:'mut', style:'margin-left:8px;font-size:13px;flex:1;min-width:0', text:sessTipoTxt(x)}),
+        S.isOwner ? null : el('button',{class:'link', style:'color:var(--mut);font-size:12px', text:'apagar', onclick:() => confirmSheet('Apagar este cardio?', fmtDate(x.date)+' · '+sessTipoTxt(x), () => w(() => S.db.doc('sessoes/'+S.me+'/'+x.id).delete(), 'Apagado'), 'Apagar')})),
+      x.obs ? el('div',{class:'mut', style:'font-size:13px;margin-top:4px;white-space:pre-wrap', text:x.obs}) : null));
+  }
+  wrap.append(el('div',{style:'height:80px'}));
+}
 function tLogView(){
   const d = S.tlog; if (!d){ go('area'); return el('div'); }
   const t = d.t, wrap = el('div');
-  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'}, el('button',{class:'link', text:'← Sair', onclick:() => { S.tlog = null; go('area'); }}), el('h2',{text:d.nome, style:'margin:0;flex:1;min-width:0'})));
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'}, el('button',{class:'link', text:'← Sair', onclick:() => { const v = d.volta || 'area'; S.tlog = null; go(v); }}), el('h2',{text:d.nome, style:'margin:0;flex:1;min-width:0'})));
   wrap.append(el('label',{text:'Data do treino'}), el('input',{type:'date', value:d.date, onchange: e => { d.date = e.target.value || today(); }}));
   if (d.tipo === 'hyrox'){
     if (t.div) wrap.append(el('div',{class:'mut', style:'margin-top:8px', text:'Cargas: '+t.div}));
@@ -5899,49 +5937,55 @@ function tLogView(){
       wrap.append(card);
     });
   } else {
-    wrap.append(el('div',{class:'card pad', style:'margin-top:12px'}, cxResumo(t)));
+    if (d.livre) wrap.append(el('label',{text:'O que você fez?'}), el('div',{class:'chips'}, ...CX_MODS.map(m => el('button',{class:'chip'+(d.mod === m ? ' on' : ''), text:m, onclick:() => { d.mod = m; render(); }}))));
+    else wrap.append(el('div',{class:'card pad', style:'margin-top:12px'}, cxResumo(t)));
     const pv = el('div',{class:'mut', style:'margin-top:8px'});
     const upd = () => { const s = durSeg(d.tempo), k = parseFloat(String(d.km).replace(',', '.')); pv.textContent = s && k ? 'Pace: '+fmtPace(s/k) : 'O pace aparece quando você preencher distância e tempo.'; };
     const g = el('div',{class:'row', style:'gap:8px;flex-wrap:wrap;margin-top:12px'},
-      lbl('Distância (km)', el('input',{value:d.km, inputmode:'decimal', placeholder:'5,2', style:'width:100%', oninput: e => { d.km = e.target.value; upd(); }})),
-      lbl('Tempo (h:mm:ss)', el('input',{value:d.tempo, placeholder:'27:30', style:'width:100%', oninput: e => { d.tempo = e.target.value; upd(); }})));
+      lbl(d.livre ? 'Distância (km, se souber)' : 'Distância (km)', el('input',{value:d.km, inputmode:'decimal', placeholder:'5,2', style:'width:100%', oninput: e => { d.km = e.target.value; upd(); }})),
+      lbl(d.livre ? 'Tempo (minutos ou h:mm:ss)' : 'Tempo (h:mm:ss)', el('input',{value:d.tempo, placeholder:d.livre ? '40' : '27:30', style:'width:100%', oninput: e => { d.tempo = e.target.value; upd(); }})));
     wrap.append(g, el('div',{class:'row', style:'gap:8px;margin-top:8px'}, lbl('FC média', el('input',{value:d.fc, inputmode:'numeric', placeholder:'150', style:'width:100%', oninput: e => { d.fc = e.target.value; }})), lbl('', el('div'))), pv);
     upd();
   }
   wrap.append(el('label',{text:'Esforço (1 a 10)'}), el('div',{class:'chips'}, ...[1,2,3,4,5,6,7,8,9,10].map(n => el('button',{class:'chip'+(+d.rpe === n ? ' on' : ''), text:String(n), onclick:() => { d.rpe = n; render(); }}))));
   const obs = el('textarea',{rows:3, placeholder:'Como foi? (cansaço, dor, clima)…', style:'width:100%', oninput: e => { d.obs = e.target.value; }}); obs.value = d.obs || '';
   wrap.append(el('label',{text:'Observações'}), obs);
-  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar treino', onclick: async () => {
+  wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:14px', text:d.livre ? 'Salvar' : 'Salvar treino', onclick: async () => {
     const base = {tipo:d.tipo, date:d.date, ts:Date.now(), nome:d.nome, itens:[], ...(d.treinoId ? {treinoId:d.treinoId} : {}), ...(d.rpe ? {rpe:+d.rpe} : {}), ...(d.obs.trim() ? {obs:d.obs.trim()} : {})};
     let data;
     if (d.tipo === 'hyrox'){
       const res = d.res.map((r, i) => ({bloco:i+1, ...(r.t ? {t:r.t.trim(), seg:durSeg(r.t)} : {}), ...(r.r !== '' ? {r:+r.r} : {}), ...(r.reps !== '' ? {reps:+r.reps} : {})}));
       if (!res.some(r => r.t || r.r != null)) return toast('Anote o resultado de pelo menos um bloco');
       data = {...base, res};
+    } else if (d.livre){
+      const km = parseFloat(String(d.km).replace(',', '.')) || 0, seg = durSeg(d.tempo);
+      if (!seg) return toast('Preencha quanto tempo você fez');
+      data = {...base, livre:true, nome:'Por conta · '+d.mod, mod:d.mod, seg, ...(km ? {km, pace:Math.round(seg/km)} : {}), ...(+d.fc ? {fc:+d.fc} : {})};
     } else {
       const km = parseFloat(String(d.km).replace(',', '.')), seg = durSeg(d.tempo);
       if (!km || !seg) return toast('Preencha a distância e o tempo');
       data = {...base, km, seg, pace:Math.round(seg/km), ...(+d.fc ? {fc:+d.fc} : {}), mod:t.mod || 'Corrida'};
     }
-    const ok = await w(() => S.db.doc('sessoes/'+S.me+'/'+d.id).set(data), 'Treino salvo ✓');
-    if (ok){ S.tlog = null; go('area'); }
+    const ok = await w(() => S.db.doc('sessoes/'+S.me+'/'+d.id).set(data), d.livre ? 'Cardio anotado ✓' : 'Treino salvo ✓');
+    if (ok){ const v = d.volta || 'area'; if (d.livre){ S.trTab = 'cardio'; S.cxSub = 'livre'; } S.tlog = null; go(v); }
   }}));
   wrap.append(el('div',{style:'height:90px'}));
   return wrap;
 }
 // resumo de uma sessão de Hyrox ou cardio no histórico
 function sessTipoTxt(s){
-  if (s.tipo === 'cardio') return (s.mod || 'Corrida')+' · '+fmt(s.km, 2)+' km · '+fmtDur(s.seg)+' · '+fmtPace(s.pace)+(s.fc ? ' · FC '+s.fc : '')+(s.rpe ? ' · esforço '+s.rpe : '');
+  if (s.tipo === 'cardio') return [s.mod || 'Corrida', +s.km ? fmt(s.km, 2)+' km' : '', s.seg ? (+s.km ? fmtDur(s.seg) : (m => m >= 60 ? Math.floor(m/60)+'h'+pad(m%60) : m+' min')(Math.round(s.seg/60))) : '', +s.km && s.pace ? fmtPace(s.pace) : '', s.fc ? 'FC '+s.fc : '', s.rpe ? 'esforço '+s.rpe : ''].filter(Boolean).join(' · ');
   return (s.res || []).map(r => 'Bloco '+r.bloco+': '+(r.t || (r.r != null ? r.r+(r.reps ? '+'+r.reps : '')+' rounds' : '—'))).join(' · ')+(s.rpe ? ' · esforço '+s.rpe : '');
 }
 function cxSemana(lista){
   const ini = weekStart(today());
   const sem = lista.filter(s => s.tipo === 'cardio' && (s.date || '') >= ini);
   const km = sem.reduce((a, s) => a + (+s.km || 0), 0), seg = sem.reduce((a, s) => a + (+s.seg || 0), 0);
+  const segKm = sem.reduce((a, s) => a + (+s.km ? (+s.seg || 0) : 0), 0);
   return el('div',{class:'rec', style:'grid-template-columns:1fr 1fr 1fr;margin:0 0 12px'},
     el('div',{}, el('b',{text:fmt(km, 1)}), el('span',{text:'km na semana'})),
     el('div',{}, el('b',{text:String(sem.length)}), el('span',{text:sem.length === 1 ? 'treino' : 'treinos'})),
-    el('div',{}, el('b',{text: km ? fmtPace(seg/km).replace('/km','') : '—'}), el('span',{text:'pace médio'})));
+    el('div',{}, el('b',{text: km ? fmtPace(segKm/km).replace('/km','') : '—'}), el('span',{text:'pace médio'})));
 }
 // abas Musculação / Hyrox / Cardio
 function abasTipo(cur, on){
@@ -5960,7 +6004,12 @@ function treinosAluno(wrap, lista, sessoes){
   const tab = S.trTab || 'musc';
   wrap.append(abasTipo(tab, k => { S.trTab = k; render(); }));
   const doTipo = lista.filter(t => tipoT(t) === tab);
-  if (tab === 'cardio') wrap.append(cxSemana(sessoes || []));
+  if (tab === 'cardio'){
+    const sub = S.cxSub || (doTipo.length ? 'plano' : 'livre');
+    wrap.append(el('div',{class:'chips', style:'margin:0 0 12px'}, ...[['plano','📋 Planilha da Roberta'],['livre','✍️ Por conta']].map(([k, l]) => el('button',{class:'chip'+(sub === k ? ' on' : ''), text:l, onclick:() => { S.cxSub = k; render(); }}))));
+    if (sub === 'livre') return cxLivreView(wrap, sessoes || []);
+    wrap.append(cxSemana((sessoes || []).filter(x => !x.livre)));
+  }
   if (tab === 'hyrox' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar os treinos em PDF', onclick:() => gerarPdfHyrox(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (tab === 'cardio' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar a planilha em PDF', onclick:() => gerarPdfCorrida(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (!doTipo.length){
@@ -5985,7 +6034,7 @@ function treinosAluno(wrap, lista, sessoes){
         el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'▶ Registrar treino de hoje', onclick:() => beginTipo(t)})));
     }
   }
-  const feitos = (sessoes || []).filter(s => tab === 'musc' ? isMusc(s) : s.tipo === tab);
+  const feitos = (sessoes || []).filter(s => tab === 'musc' ? isMusc(s) : s.tipo === tab && !s.livre);
   wrap.append(el('div',{class:'row', style:'margin:6px 2px 8px;align-items:center'}, el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase', text:'✅ Treinos concluídos'}),
     feitos.length ? el('span',{class:'mut', style:'margin-left:auto;font-size:12px', text:feitos.length+(feitos.length === 1 ? ' treino' : ' treinos')}) : null));
   if (!feitos.length) wrap.append(el('div',{class:'card pad mut', style:'margin-bottom:12px;font-size:13px', text:'Quando você salvar um treino, ele fica guardado aqui.'}));
