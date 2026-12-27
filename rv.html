@@ -698,7 +698,7 @@ async function boot(){
   } else {
     db.doc('fichas/'+S.me).onSnapshot(d => { S.myFicha = d.exists ? d.data() : {}; schedule(); }, onErr);
     db.collection('fichas/'+S.me+'/avs').onSnapshot(snap => { S.myAvs = snap.docs.map(d => normAv({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, onErr);
-    db.doc('fichas/'+S.me+'/dieta/atual').onSnapshot(d => { S.myDieta = d.exists ? d.data() : null; schedule(); }, onErr);
+    db.doc('fichas/'+S.me+'/dieta/atual').onSnapshot(d => { S.myDieta = d.exists ? normDieta(d.data()) : null; schedule(); }, onErr);
   }
   db.collection('alimentos').onSnapshot(snap => { S.alimProprios = new Map(snap.docs.map(d => ['c'+d.id, {id:'c'+d.id, proprio:true, ...d.data()}])); }, () => {});
   db.collection('likes').onSnapshot(snap => {
@@ -858,7 +858,7 @@ function entrarPreview(uid){
   off(S.db.collection('treinos/'+uid).onSnapshot(snap => { P.list = comLetra(snap.docs.map(d => ({id:d.id, ...d.data()}))).sort(byNome); schedule(); }, () => {}));
   off(S.db.collection('sessoes/'+uid).onSnapshot(snap => { P.sessoes = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0)); schedule(); }, () => {}));
   off(S.db.collection('fichas/'+uid+'/avs').onSnapshot(snap => { P.avs = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (a.data||'').localeCompare(b.data||'')); schedule(); }, () => {}));
-  off(S.db.doc('fichas/'+uid+'/dieta/atual').onSnapshot(d => { P.dieta = d.exists ? d.data() : null; schedule(); }, () => {}));
+  off(S.db.doc('fichas/'+uid+'/dieta/atual').onSnapshot(d => { P.dieta = d.exists ? normDieta(d.data()) : null; schedule(); }, () => {}));
   S.prevVolta = {tab:S.tab, draft:S.draft, draftKind:S.draftKind};
   S.draft = null; S.prev = P; go('home');
 }
@@ -1979,6 +1979,20 @@ const NOMES_ID = {5:'Arroz branco tipo 2 cozido',6:'Arroz branco tipo 2 cru',19:
 558:'Amendoim torrado',559:'Ervilha na vagem',560:'Ervilha em lata',587:'Amêndoa torrada',588:'Castanha de caju',589:'Castanha-do-pará',590:'Coco seco',591:'Coco verde',592:'Farinha de babaçu',593:'Gergelim',594:'Linhaça',597:'Nozes',
 9001:'Whey protein concentrado',9002:'Whey protein isolado',9003:'Pasta de amendoim',9004:'Creatina',9005:'Goma de tapioca',9008:'Iogurte proteico (tipo YoPRO)'};
 const cap1 = x => x.charAt(0).toUpperCase() + x.slice(1);
+// nome que aparece para o aluno: sem o "cru/crua/com casca" da tabela TACO nas frutas, castanhas e aveia
+const FRUTA_RE = /^(Banana|Maçã|Mamão|Manga|Uva|Abacaxi|Tangerina|Laranja|Kiwi|Melão|Melancia|Morango|Pera|Pêra|Goiaba|Abacate|Ameixa|Caqui|Figo|Maracujá|Nêspera|Pêssego|Acerola|Caju|Jabuticaba|Castanha|Amêndoa|Noz|Avelã|Aveia)/;
+function limpaNomeAli(n){
+  if (typeof n !== 'string') return n;
+  let x = NOMES[n] || n;
+  if (FRUTA_RE.test(x)) x = x.replace(/ com casca crua$/, '').replace(/ (crua|cru)$/, '').replace(/ com casca$/, '');
+  return x;
+}
+function normDieta(d){
+  if (!d) return d;
+  const f = it => { if (!it) return; if (it.nome) it.nome = limpaNomeAli(it.nome); for (const tr of (it.trocas || [])) if (tr && tr.nome) tr.nome = limpaNomeAli(tr.nome); };
+  for (const r of (d.refeicoes || [])) (r.itens || []).forEach(f);
+  return d;
+}
 function nomeAmigavel(n, grupo, id){
   if (NOMES_ID[id]) return NOMES_ID[id];
   if (NOMES[n]) return NOMES[n];
@@ -2217,11 +2231,11 @@ function openDieta(uid){
   go('dietaEd');
   carregaAlimentos().then(() => schedule()).catch(e => toast(e.message));
   S.db.doc('fichas/'+uid+'/dieta/atual').get().then(d => {
-    S.dEd.plano = d.exists ? d.data() : {refeicoes:[0,2,3,6].map(i => ({nome:REF_NOMES[i][0], hora:REF_NOMES[i][1], itens:[]})), obs:'', meta:null};
+    S.dEd.plano = d.exists ? normDieta(d.data()) : {refeicoes:[0,2,3,6].map(i => ({nome:REF_NOMES[i][0], hora:REF_NOMES[i][1], itens:[]})), obs:'', meta:null};
     S.dEd.orig = JSON.stringify(S.dEd.plano);
     // se o app fechou/atualizou no meio da montagem, recupera o que não foi salvo
     try { const r = JSON.parse(localStorage.getItem('tc-dieta-rasc-'+uid) || 'null');
-      if (r && r.plano && r.ts > ((S.dEd.plano && S.dEd.plano.upd) || 0)){ S.dEd.plano = r.plano; toast('Recuperei o plano que você estava montando'); } } catch(e){}
+      if (r && r.plano && r.ts > ((S.dEd.plano && S.dEd.plano.upd) || 0)){ S.dEd.plano = normDieta(r.plano); toast('Recuperei o plano que você estava montando'); } } catch(e){}
     schedule();
   }).catch(e => toast('Erro: '+e.message));
 }
@@ -2619,7 +2633,7 @@ function openDietaLivre(id){
   const vazio = () => ({refeicoes:[0,2,3,6].map(i => ({nome:REF_NOMES[i][0], hora:REF_NOMES[i][1], itens:[]})), obs:'', meta:null});
   (id ? S.db.doc(LIVRE_PATH+'/'+id).get() : Promise.resolve(null)).then(d => {
     const v = d && d.exists ? d.data() : null;
-    S.dEd.nome = (v && v.nome) || ''; S.dEd.nomeOrig = S.dEd.nome; S.dEd.plano = (v && v.plano) || vazio();
+    S.dEd.nome = (v && v.nome) || ''; S.dEd.nomeOrig = S.dEd.nome; S.dEd.plano = normDieta((v && v.plano) || vazio());
     S.dEd.orig = JSON.stringify(S.dEd.plano);
     try { const r = JSON.parse(localStorage.getItem('tc-dieta-rasc-livre-'+S.dEd.docId) || 'null');
       if (r && r.plano && r.ts > ((v && v.upd) || 0)){ S.dEd.plano = r.plano; if (r.nome) S.dEd.nome = r.nome; toast('Recuperei a dieta que você estava montando'); } } catch(e){}
