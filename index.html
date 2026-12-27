@@ -4052,7 +4052,7 @@ const AVX_H = {
   salvarMsg: async (id, avId, msg) => { try { const ref = S.db.doc('fichas/'+id+'/avs/'+avId), d = await ref.get(); if (d.exists && (d.data().msg || '') !== msg) await ref.set({...d.data(), msg}); } catch(e){} },
   salvarPdf: async (blob, nome) => entregarPdf(blob, nome),
   // erro numa tela da avaliação: guarda para o Claude conseguir ver o que aconteceu
-  erro: (e, tela) => { try { S.db.doc('logs/avx-'+Date.now()).set({m:String((e && e.message) || e), stack:String((e && e.stack) || '').slice(0, 2000), tela:tela || '', ua:navigator.userAgent, v:AVX_V, ts:Date.now()}).catch(() => {}); } catch(_){} },
+  erro: (e, tela) => { try { S.db.doc('fichas/_logs/avx-'+Date.now()).set({m:String((e && e.message) || e), stack:String((e && e.stack) || '').slice(0, 2000), tela:tela || '', ua:navigator.userAgent, v:AVX_V, ts:Date.now()}).catch(() => {}); } catch(_){} },
   pdfLib,
   fechou: () => render()
 };
