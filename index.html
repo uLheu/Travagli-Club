@@ -3994,7 +3994,7 @@ function ligarSheet(pid){
 
 // ---------- avaliação física: as mesmas telas e o mesmo PDF do app de avaliação (avx.js) ----------
 const AVX_CFG = {prof:{nome:'Leonardo Travagli', logo:'builtin', fundo:'escuro', destaque:'#1f9fe3', destaque2:'#6fd0ff', instagram:'leo.cazerta', whatsapp:'14997021278'}, logos:{builtin:'img/avx-leo.png', icon:'img/avx-leo-icon.png'}, css:{bg:'#05070b', card:'#0d1219', card2:'#141b25', line:'#1f2a38', blue:'#1f9fe3', blue2:'#1478b0'}};
-const AVX_V = 3;
+const AVX_V = 4;
 let avxCarga = null, pdfLibCarga = null;
 function avxCarregar(){
   if (window.AVX) return Promise.resolve();
@@ -4051,6 +4051,8 @@ const AVX_H = {
   },
   salvarMsg: async (id, avId, msg) => { try { const ref = S.db.doc('fichas/'+id+'/avs/'+avId), d = await ref.get(); if (d.exists && (d.data().msg || '') !== msg) await ref.set({...d.data(), msg}); } catch(e){} },
   salvarPdf: async (blob, nome) => entregarPdf(blob, nome),
+  // erro numa tela da avaliação: guarda para o Claude conseguir ver o que aconteceu
+  erro: (e, tela) => { try { S.db.doc('logs/avx-'+Date.now()).set({m:String((e && e.message) || e), stack:String((e && e.stack) || '').slice(0, 2000), tela:tela || '', ua:navigator.userAgent, v:AVX_V, ts:Date.now()}).catch(() => {}); } catch(_){} },
   pdfLib,
   fechou: () => render()
 };
@@ -4074,7 +4076,7 @@ async function avxAbrir(id, tela, avId){
   else if (tela === 'pdf') pilha.push({v:'relatorio'});
   if (!window.AVX) toast('Abrindo…');
   try { const [al] = await Promise.all([avxAluno(id), avxCarregar()]); await AVX.abrir(AVX_H, AVX_CFG, al, pilha); }
-  catch(e){ console.warn(e); toast('Não consegui abrir a avaliação. Confira a internet.'); }
+  catch(e){ console.warn(e); AVX_H.erro(e, 'abrir:'+tela); toast('Não consegui abrir a avaliação: '+((e && e.message) || e)); }
 }
 
 // ---------- lançar / editar avaliação ----------

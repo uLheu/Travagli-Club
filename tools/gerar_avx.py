@@ -101,6 +101,7 @@ troca('try { const r = await assets.upload(await redimensionar(f)); FORM_FOTOS[k
       'try { FORM_FOTOS[k] = await HK.upload(cur().id, FORM_AVID, k, await redimensionar(f)); } catch (_) { falhas++; }')
 troca('''      const r = await assets.upload(blob);
       FORM_FOTOS[inp.dataset.foto] = r.id;''', '''      FORM_FOTOS[inp.dataset.foto] = await HK.upload(cur().id, FORM_AVID, inp.dataset.foto, blob);''')
+troca('  const r = map[c.v](c);\n  $("#ttl").textContent = r.t;\n  V.innerHTML = r.h;\n  if (r.after) r.after();', '  let r;\n  try { r = map[c.v](c); $("#ttl").textContent = r.t; V.innerHTML = r.h; if (r.after) r.after(); }\n  catch (e) { console.error(e); try { HK.erro && HK.erro(e, c.v); } catch (_) { } V.innerHTML = `<div class="empty">Não consegui mostrar esta tela.<br><span class="small">${esc((e && e.message) || e)}</span></div>`; }')
 troca('document.addEventListener("click", async e => {', 'EV("click", async e => {')
 troca('document.addEventListener("change", async e => {', 'EV("change", async e => {')
 # botões com onclick no HTML

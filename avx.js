@@ -162,10 +162,9 @@ function render() {
   if (S.err && !S.loaded) { V.innerHTML = `<div class="empty">${esc(S.err)}</div>`; return; }
   if (!S.loaded) { V.innerHTML = `<div class="empty">Carregando…</div>`; return; }
   const map = { lista: vLista, aluno: vAluno, alunoForm: vAlunoForm, anamnese: vAnamnese, avForm: vAvForm, avDet: vAvDet, compFotos: vCompFotos, ajustes: vAjustes, importar: vImportar };
-  const r = map[c.v](c);
-  $("#ttl").textContent = r.t;
-  V.innerHTML = r.h;
-  if (r.after) r.after();
+  let r;
+  try { r = map[c.v](c); $("#ttl").textContent = r.t; V.innerHTML = r.h; if (r.after) r.after(); }
+  catch (e) { console.error(e); try { HK.erro && HK.erro(e, c.v); } catch (_) { } V.innerHTML = `<div class="empty">Não consegui mostrar esta tela.<br><span class="small">${esc((e && e.message) || e)}</span></div>`; }
 }
 
 /* lista */
