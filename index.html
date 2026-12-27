@@ -928,12 +928,25 @@ const FOTOS = () => sb.storage.from('fotos');
 // links das fotos ficam guardados no aparelho (o mesmo link deixa o navegador reaproveitar a foto já baixada)
 const urlCache = new Map(Object.entries((() => { try { return JSON.parse(localStorage.getItem('tc-urls') || '{}'); } catch(e){ return {}; } })()).filter(([k, v]) => v && v.ate > Date.now()));
 const salvaUrls = () => { try { localStorage.setItem('tc-urls', JSON.stringify(Object.fromEntries([...urlCache].filter(([k, v]) => v.ate > Date.now()).slice(-300)))); } catch(e){} };
-async function fotoUrl(path){
-  const c = urlCache.get(path); if (c && c.ate > Date.now()) return c.url;
-  const {data, error} = await FOTOS().createSignedUrl(path, 7*24*3600);
-  if (error || !data) return null;
-  urlCache.set(path, {url:data.signedUrl, ate:Date.now() + 6*24*3600*1000}); salvaUrls();
-  return data.signedUrl;
+// os pedidos de link que chegam juntos viram um pedido só (antes ia um por vez e cada foto esperava ~1 s)
+let urlFila = null;
+function fotoUrl(path){
+  const c = urlCache.get(path); if (c && c.ate > Date.now()) return Promise.resolve(c.url);
+  if (!path) return Promise.resolve(null);
+  if (!urlFila){
+    urlFila = new Map();
+    setTimeout(async () => {
+      const fila = urlFila; urlFila = null;
+      try {
+        const {data, error} = await FOTOS().createSignedUrls([...fila.keys()], 7*24*3600);
+        if (error) throw error;
+        for (const d of data || []) if (d && d.path && d.signedUrl && !d.error) urlCache.set(d.path, {url:d.signedUrl, ate:Date.now() + 6*24*3600*1000});
+        salvaUrls();
+      } catch(e){ console.warn('links das fotos', e); }
+      for (const [p, rs] of fila){ const u = (urlCache.get(p) || {}).url || null; rs.forEach(r => r(u)); }
+    }, 30);
+  }
+  return new Promise(r => { const l = urlFila.get(path) || []; l.push(r); urlFila.set(path, l); });
 }
 async function fotoDoCheckin(id){
   const k = S.checkins.find(x => x.id === id);
@@ -3981,7 +3994,7 @@ function ligarSheet(pid){
 
 // ---------- avaliação física: as mesmas telas e o mesmo PDF do app de avaliação (avx.js) ----------
 const AVX_CFG = {prof:{nome:'Leonardo Travagli', logo:'builtin', fundo:'escuro', destaque:'#1f9fe3', destaque2:'#6fd0ff', instagram:'leo.cazerta', whatsapp:'14997021278'}, logos:{builtin:'img/avx-leo.png', icon:'img/avx-leo-icon.png'}, css:{bg:'#05070b', card:'#0d1219', card2:'#141b25', line:'#1f2a38', blue:'#1f9fe3', blue2:'#1478b0'}};
-const AVX_V = 2;
+const AVX_V = 3;
 let avxCarga = null, pdfLibCarga = null;
 function avxCarregar(){
   if (window.AVX) return Promise.resolve();

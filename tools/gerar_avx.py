@@ -63,7 +63,7 @@ code = code[:i] + '''function subAvs(id) {
   avsFor = id; recarregarAvs(id);
 }
 async function recarregarAvs(id) {
-  try { S.avs[id] = (await HK.avs(id)).slice().sort((a, b) => (a.data || "").localeCompare(b.data || "")); }
+  try { S.avs[id] = (await Promise.race([HK.avs(id), new Promise((_, n) => setTimeout(() => n(new Error("tempo")), 15000))])).slice().sort((a, b) => (a.data || "").localeCompare(b.data || "")); }
   catch (e) { toast("Erro ao carregar avaliações"); if (!S.avs[id]) S.avs[id] = []; }
   if (ROOT && !isForm()) render();
 }
@@ -131,7 +131,7 @@ const CSS = %s;
 const fotoURL = p => { const u = p && HK.urlJa(p); return u || ("about:blank#avx=" + encodeURIComponent(p || "")); };
 function fecharTudo() { if (!ROOT) return; const r = ROOT; ROOT = null; r.remove(); document.documentElement.style.overflow = ""; HK.fechou && HK.fechou(); }
 async function logos() {
-  const b64 = async u => { try { const r = await fetch(u); const buf = new Uint8Array(await r.arrayBuffer()); let s = ""; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode.apply(null, buf.subarray(i, i + 8192)); return btoa(s); } catch (e) { return ""; } };
+  const b64 = async u => { try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000); const r = await fetch(u, { signal: ac.signal }); clearTimeout(tm); const buf = new Uint8Array(await r.arrayBuffer()); let s = ""; for (let i = 0; i < buf.length; i += 8192) s += String.fromCharCode.apply(null, buf.subarray(i, i + 8192)); return btoa(s); } catch (e) { return ""; } };
   for (const [k, u] of Object.entries(CFG.logos)) { if (k === "icon") { if (!LOGO_LEO_ICON) LOGO_LEO_ICON = await b64(u); } else if (!LOGOS[k]) LOGOS[k] = await b64(u); }
 }
 function arrumaFotos(raiz) {
