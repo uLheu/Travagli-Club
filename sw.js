@@ -1,8 +1,8 @@
 // Travagli Club — service worker para o app abrir mesmo sem internet.
-// Página (index.html): sempre busca a versão nova na internet; a cópia guardada só é usada quando está sem internet.
+// Página (index.html): abre na hora com a cópia guardada e busca a versão nova por trás; se mudou, o app mostra o botão de atualizar.
 // Imagens, ícones e a tabela de alimentos: usa a cópia guardada e atualiza por trás.
 // Dados (Supabase) nunca passam por aqui: o app já guarda os dados no próprio aparelho.
-const CACHE = 'tc-v1';
+const CACHE = 'tc-v2';
 const BASE = ['./', 'index.html', 'manifest.json', 'img/logo0.png', 'img/logo1.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -21,17 +21,20 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // Supabase, fontes, CDN: direto da internet
 
-  // página: internet primeiro (até 6 s), cópia só sem internet
+  // página: cópia guardada na hora; a versão nova vem por trás e o app avisa
   if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')){
     e.respondWith((async () => {
-      try {
-        const r = await comTempo(fetch(req, {cache:'no-store'}), 6000);
-        if (r && r.ok){ const c = await caches.open(CACHE); c.put('index.html', r.clone()); }
+      const c = await caches.open(CACHE), hit = await c.match('index.html');
+      const rede = fetch(req.url, {cache:'no-store', credentials:'same-origin'}).then(async r => {
+        if (r && r.ok && r.type === 'basic'){
+          const novo = await r.clone().text(), velho = hit ? await hit.clone().text() : null;
+          await c.put('index.html', r.clone());
+          if (velho !== null && velho !== novo) for (const cl of await self.clients.matchAll({type:'window'})) cl.postMessage({tipo:'versao-nova'});
+        }
         return r;
-      } catch(err){
-        const c = await caches.open(CACHE);
-        return (await c.match('index.html')) || (await c.match('./')) || Response.error();
-      }
+      }).catch(() => null);
+      if (hit){ e.waitUntil(rede); return hit; }
+      return (await comTempo(rede, 15000).catch(() => null)) || Response.error();
     })());
     return;
   }

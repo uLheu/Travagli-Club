@@ -549,6 +549,7 @@ window.claude = {
   }
 };
 if ('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.tipo === 'versao-nova') mostrarAtualizacao(); });
   navigator.serviceWorker.register('sw.js').then(reg => {
     // ao voltar para o app, verifica se há versão nova
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
@@ -3819,6 +3820,7 @@ function alunosView(){
   return wrap;
 }
 function openFicha(id){
+  if (S.isOwner && !window.AVX) setTimeout(() => avxCarregar().catch(() => {}), 400);
   if (S.fichaUnsub) S.fichaUnsub();
   S.fichaUser = id; S.fichaAvs = null; S.areaView = 'edit';
   if (S.fichaTreinoUnsub) S.fichaTreinoUnsub();
@@ -3980,7 +3982,7 @@ function ligarSheet(pid){
 
 // ---------- avaliação física: as mesmas telas e o mesmo PDF do app de avaliação (avx.js) ----------
 const AVX_CFG = {prof:{nome:'Roberta Vieira', logo:'builtin_rv', fundo:'escuro', destaque:'#b8945a', destaque2:'#f3dcae', instagram:'roh_personaltrainer', whatsapp:'+55 14 99863-7815'}, logos:{builtin_rv:'img/avx-rv.png'}, css:{bg:'#0d1117', card:'#161b22', card2:'#1d242d', line:'#2a323c', blue:'#b8945a', blue2:'#8f7040'}};
-const AVX_V = 1;
+const AVX_V = 2;
 let avxCarga = null, pdfLibCarga = null;
 function avxCarregar(){
   if (window.AVX) return Promise.resolve();
@@ -4001,6 +4003,7 @@ async function avxUltimaData(id){
 }
 const AVX_H = {
   avs: avxLista,
+  avsJa: id => S.fichaUser === id && S.fichaAvs ? S.fichaAvs : null,
   urlJa: p => { const c = urlCache.get(p); return c && c.ate > Date.now() ? c.url : null; },
   url: p => fotoUrl(p),
   novoId: () => newId(),
@@ -4015,7 +4018,7 @@ const AVX_H = {
     if (ehPre(id)) upd.nome = d.nome; else upd.avNome = d.nome;
     await S.db.doc('fichas/'+id).set(upd); S.fichas.set(id, upd);
   },
-  salvarAnamnese: (id, an, em) => S.db.doc('fichas/'+id+'/anamnese/prof').set({r:an, em}),
+  salvarAnamnese: (id, an, em) => { avxAnamCache.set(id, {r:an, em}); return S.db.doc('fichas/'+id+'/anamnese/prof').set({r:an, em}); },
   salvarAv: async (id, avId, av) => {
     const ref = S.db.doc('fichas/'+id+'/avs/'+avId), d0 = await ref.get(), o = d0.exists ? d0.data() : {};
     const r = AVX.calc(av);
@@ -4039,10 +4042,13 @@ const AVX_H = {
   pdfLib,
   fechou: () => render()
 };
+const avxAnamCache = new Map();
 async function avxAluno(id){
   const f = S.fichas.get(id) || {};
   let an = null, em = null;
-  try { const d = await S.db.doc('fichas/'+id+'/anamnese/prof').get(); if (d.exists){ an = d.data().r || null; em = d.data().em || null; } } catch(e){}
+  const lerAnam = S.db.doc('fichas/'+id+'/anamnese/prof').get().then(d => { const v = d.exists ? d.data() : {}; avxAnamCache.set(id, v); return v; }).catch(() => ({}));
+  const v = avxAnamCache.has(id) ? avxAnamCache.get(id) : await lerAnam;
+  an = v.r || null; em = v.em || null;
   return {id, nome:f.avNome || f.nome || nick(id), sexo:sexoDe(id) || 'F', idade:f.idade ?? null, altura:f.altura ?? null, whatsapp:f.whatsapp || '', modalidade:f.tipo === 'Consultoria' ? 'consultoria' : 'personal', resp:'leo', anamnese:an, anamneseEm:em};
 }
 // abre a avaliação; tela: 'aluno', 'nova', 'editar', 'ver', 'anamnese', 'dados' ou 'pdf'
@@ -4054,7 +4060,8 @@ async function avxAbrir(id, tela, avId){
   else if (tela === 'anamnese') pilha.push({v:'anamnese', id});
   else if (tela === 'dados') pilha.push({v:'alunoForm', id});
   else if (tela === 'pdf') pilha.push({v:'relatorio'});
-  try { await avxCarregar(); await AVX.abrir(AVX_H, AVX_CFG, await avxAluno(id), pilha); }
+  if (!window.AVX) toast('Abrindo…');
+  try { const [al] = await Promise.all([avxAluno(id), avxCarregar()]); await AVX.abrir(AVX_H, AVX_CFG, al, pilha); }
   catch(e){ console.warn(e); toast('Não consegui abrir a avaliação. Confira a internet.'); }
 }
 

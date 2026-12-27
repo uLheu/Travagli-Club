@@ -36,7 +36,7 @@ def escopo(css):
     return '\n'.join(out)
 css = escopo(css)
 css = ('#avx{position:fixed;inset:0;z-index:18;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}\n'
-       '#avx :where(*:not(svg, svg *)){all:revert}\n' + css +
+       '#avx :where(div,span,main,section,button,input,select,textarea,label,h1,h2,h3,h4,p,a,img,b,strong,small,em,i,table,tbody,tr,td,th,ul,ol,li,hr){all:revert}\n' + css +
        '\n#avx .top{padding-top:calc(10px + env(safe-area-inset-top))}\n#avx img[src^="about:blank"]{visibility:hidden}')
 
 # código: da linha do FIXO até antes do window.addEventListener("load", init)
@@ -155,12 +155,14 @@ async function abrir(hooks, cfg, al, stack) {
   new MutationObserver(() => ROOT && arrumaFotos(ROOT)).observe(ROOT, { childList: true, subtree: true });
   document.body.appendChild(ROOT); document.documentElement.style.overflow = "hidden";
   window.AVX_fm = fecharModal; window.AVX_ee = escolherEstilo;
-  S.alunos = [al]; S.loaded = true; S.err = null; avsFor = null;
+  S.alunos = [al]; S.loaded = true; S.err = null; avsFor = al.id;
   S.stack = stack;
-  await logos();
-  avsFor = al.id; await recarregarAvs(al.id);
-  render();
-  if (stack.length && stack[stack.length - 1].v === "relatorio") { S.stack.pop(); render(); abrirRelatorio(al.id); }
+  const ja = hooks.avsJa && hooks.avsJa(al.id);
+  const vaiLogos = logos().then(() => { if (ROOT && !isForm()) render(); else if (ROOT) { const t = $("#topLogos"); if (t) t._k = null; } });
+  if (ja) { S.avs[al.id] = ja.slice().sort((a, b) => (a.data || "").localeCompare(b.data || "")); render(); recarregarAvs(al.id); }
+  else { await recarregarAvs(al.id); render(); }
+  vaiLogos;
+  if (stack.length && stack[stack.length - 1].v === "relatorio") { S.stack.pop(); render(); await vaiLogos; abrirRelatorio(al.id); }
 }
 // PDF que o aluno baixa na área dele: o mesmo relatório moderno
 async function pdfDoAluno(hooks, cfg, al, avs) {
