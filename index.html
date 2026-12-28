@@ -69,6 +69,14 @@
   .alrt .tag{margin-left:auto;font-size:11px;padding:5px 10px;border-radius:999px;font-weight:700;flex:none}
   .tag.r{background:rgba(239,68,68,.15);color:#f87171}.tag.w{background:rgba(245,158,11,.15);color:#fbbf24}.tag.ok{background:rgba(34,197,94,.15);color:#4ade80}
   .ex-nome{flex:1;min-width:0;font-family:'Barlow Condensed',system-ui,sans-serif;font-size:23px;font-weight:700;line-height:1.15;letter-spacing:.2px;color:var(--tx)}
+  .bigrp{border:2px solid var(--acc2);border-radius:18px;padding:12px 10px 12px;margin-top:16px;background:rgba(31,159,227,.07)}
+  .bigrp-h{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;color:var(--acc2);letter-spacing:.02em}
+  .bigrp-s{font-size:13px;color:var(--tx);opacity:.85;margin-top:2px;line-height:1.4}
+  .bigrp > .card{margin-top:10px !important;box-shadow:inset 4px 0 0 var(--acc2)}
+  .bigrp-lig{text-align:center;font-size:13px;font-weight:700;color:var(--acc2);margin:6px 0 -4px}
+  .bigrp-n{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;border-radius:13px;background:var(--acc2);color:#fff;font-weight:800;font-size:13px;margin-right:6px;padding:0 6px}
+  .prev-bi{border-left:3px solid var(--acc2);padding:2px 0 2px 8px;margin:4px 0;border-radius:2px}
+  .prev-bi b{color:var(--acc2);font-size:11px;letter-spacing:.06em}
   .ex-bi{display:inline-block;margin-top:6px;font-size:12px;font-weight:600;color:var(--acc2);background:rgba(31,159,227,.12);border-radius:20px;padding:3px 10px}
   .btn-como{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:8px;padding:7px 12px;border-radius:10px;border:1.5px solid var(--acc);background:rgba(31,159,227,.12);color:var(--acc2);font:700 15px system-ui,sans-serif;cursor:pointer}
   .btn-como:active{transform:scale(.98)}
@@ -747,7 +755,10 @@ function typing(){ const a = document.activeElement; return !!(a && a.closest &&
 function schedule(){ if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (typing()){ S.pendingRender = true; return; } render(); }); }
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pendingRender && !typing()){ S.pendingRender = false; render(); } }, 50));
 
+const LOG_TABS = ['logsess','logpick'];
+const voltaLog = () => { const v = S.logVolta || (()=>{ try { return localStorage.getItem('tc-logvolta'); } catch(e){ return null; } })(); return v && !LOG_TABS.includes(v) ? v : (S.isOwner ? 'meutreino' : 'treino'); };
 function go(tab, extra){
+  if (LOG_TABS.includes(tab) && S.tab && !LOG_TABS.includes(S.tab)){ S.logVolta = S.tab; try { localStorage.setItem('tc-logvolta', S.tab); } catch(e){} }
   S.tab = tab; if (tab === 'user') S.viewUser = extra;
   window.scrollTo(0,0); render();
 }
@@ -5242,11 +5253,27 @@ function comBlocos(wrap, itens, fn){
   // Preparação sempre vem antes da parte principal, na ordem em que foram adicionados
   const ord = [...itens.filter(it => it.bloco === 'prep'), ...itens.filter(it => it.bloco !== 'prep')];
   itens.splice(0, itens.length, ...ord);
-  let atual = null;
+  let atual = null, grp = null, gi = 0;
   itens.forEach((it, idx) => {
     const b = it.bloco === 'prep' ? 'prep' : 'main';
-    if (b !== atual){ atual = b; wrap.append(el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:16px 0 2px', text: b === 'prep' ? 'Preparação' : 'Parte principal'})); }
-    wrap.append(fn(it, idx));
+    if (b !== atual){ atual = b; grp = null; wrap.append(el('div',{class:'mut', style:'font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:16px 0 2px', text: b === 'prep' ? 'Preparação' : 'Parte principal'})); }
+    const nomeG = setNome(itens, idx), ini = nomeG && !(idx > 0 && itens[idx-1] && itens[idx-1].bi && (itens[idx-1].bloco === 'prep' ? 'prep' : 'main') === b);
+    if (ini){
+      gi = 0;
+      grp = el('div',{class:'bigrp'}, el('div',{class:'bigrp-h', text:'🔗 '+nomeG.toUpperCase()}),
+        el('div',{class:'bigrp-s', text:'Faça um exercício seguido do outro, sem descanso. Descanse só depois de fazer todos.'}));
+      wrap.append(grp);
+    }
+    const card = fn(it, idx);
+    if (grp && nomeG){
+      if (gi > 0) grp.append(el('div',{class:'bigrp-lig', text:'⬇ emende direto'}));
+      gi++;
+      const nm = card.querySelector && card.querySelector('.ex-nome');
+      if (nm) nm.prepend(el('span',{class:'bigrp-n', text:String(gi)}));
+      const pill = card.querySelector && card.querySelector('.ex-bi'); if (pill) pill.remove();
+      grp.append(card);
+      if (!it.bi) grp = null;
+    } else { grp = null; wrap.append(card); }
   });
 }
 function coachBlock(d, it, idx){
@@ -6062,7 +6089,7 @@ function treinosAluno(wrap, lista, sessoes){
         el('div',{class:'row', style:'align-items:center'}, el('div',{class:'nm', style:'flex:1', text:'📋 '+rotulo(t)}),
           ehProx ? el('span',{class:'chip on', style:'font-size:11px;padding:3px 8px', text:'Próximo'}) : null),
         el('div',{class:'mut', style:'font-size:13px;margin-top:4px', text:n+(n===1?' exercício':' exercícios')+(ult ? ' · último: '+fmtDate(ult.date) : '')}),
-        el('div',{style:'font-size:13px;margin-top:8px;line-height:1.5'}, ...princ.map((i, k) => el('div',{text:(k+1)+'. '+(exNome(i.ex) !== i.ex ? exNome(i.ex) : (i.nome || i.ex))}))),
+        el('div',{style:'font-size:13px;margin-top:8px;line-height:1.5'}, ...prevLista(princ)),
         t.obs ? el('div',{style:'font-size:13px;margin-top:10px;line-height:1.5;white-space:pre-wrap;padding:8px 10px;border-radius:10px;background:var(--card2)'}, el('b',{text:'💬 '}), t.obs) : null,
         el('button',{class:'btn'+(ehProx ? '' : ' ghost'), style:'width:100%;margin-top:12px', text:'▶ Fazer '+rotulo(t), onclick:() => beginLog(t)})));
     } else {
@@ -6626,7 +6653,7 @@ function sessionView(){
   const wrap = el('div');
   const filled = () => d.itens.some(i => i.sets.some(s => s.r || s.kg || s.done));
   wrap.append(el('div',{class:'row', style:'align-items:center;gap:10px'},
-    el('button',{class:'link', text:'← Sair', onclick:() => go('logbook')}),
+    el('button',{class:'link', text:'← Sair', onclick:() => go(voltaLog())}),
     el('h2',{text: d.nome || 'Novo treino', style:'margin:0;flex:1;min-width:0'}),
     d.inicio ? el('div',{id:'tcTimer', class:'tc-timer', text: fmtCrono(Date.now() - d.inicio)}) : null));
   const tot = d.itens.reduce((a, i) => a + i.sets.length, 0), feitas = d.itens.reduce((a, i) => a + i.sets.filter(s => s.done).length, 0);
@@ -6658,9 +6685,9 @@ function sessionView(){
     }
     const data = {date:d.date, ts:Date.now(), itens:itensF, nome: d.nome || null, ...(d.treinoId ? {treinoId:d.treinoId} : {}), ...(inicio ? {duracaoMin: Math.max(1, Math.round((Date.now() - inicio)/60000))} : {})};
     const saved = await w(() => S.db.doc('sessoes/'+S.me+'/'+(ant ? ant.id : d.id)).set(data), 'Treino salvo ✓');
-    if (saved){ try { localStorage.setItem('tc-ultsess-'+S.me, JSON.stringify({id:ant ? ant.id : d.id, ...data})); } catch(e){} S.draft = null; clearDraft(); go('logbook'); }
+    if (saved){ try { localStorage.setItem('tc-ultsess-'+S.me, JSON.stringify({id:ant ? ant.id : d.id, ...data})); } catch(e){} S.draft = null; clearDraft(); go(voltaLog()); }
   }}));
-  wrap.append(el('button',{class:'link', style:'display:block;margin:16px auto 90px;color:var(--mut)', text:'Descartar este treino', onclick:() => confirmSheet('Descartar o treino?', 'O que você anotou hoje e ainda não salvou será perdido.', () => { S.draft = null; clearDraft(); go('logbook'); }, 'Descartar')}));
+  wrap.append(el('button',{class:'link', style:'display:block;margin:16px auto 90px;color:var(--mut)', text:'Descartar este treino', onclick:() => confirmSheet('Descartar o treino?', 'O que você anotou hoje e ainda não salvou será perdido.', () => { S.draft = null; clearDraft(); go(voltaLog()); }, 'Descartar')}));
   return wrap;
 }
 
@@ -6672,6 +6699,18 @@ function setNome(x, i){
   while (z < x.length - 1 && x[z] && x[z].bi) z++;
   const n = z - a + 1;
   return n < 2 ? '' : n === 2 ? 'Bi-set' : n === 3 ? 'Tri-set' : 'Circuito ('+n+')';
+}
+function prevLista(itens){
+  const out = []; let box = null;
+  itens.forEach((i, k) => {
+    const nm = (k+1)+'. '+(exNome(i.ex) !== i.ex ? exNome(i.ex) : (i.nome || i.ex)), g = setNome(itens, k);
+    if (g){
+      if (!box || !(k > 0 && itens[k-1].bi)){ box = el('div',{class:'prev-bi'}, el('b',{text:'🔗 '+g.toUpperCase()})); out.push(box); }
+      box.append(el('div',{text:nm}));
+      if (!i.bi) box = null;
+    } else { box = null; out.push(el('div',{text:nm})); }
+  });
+  return out;
 }
 function biPar(d, idx){ return setNome((d && d.itens) || [], idx); }
 // ===== Como fazer: foto ou desenho do exercício =====
