@@ -6619,8 +6619,11 @@ function sessList(list, mine){
 }
 
 // rascunho do treino em andamento (fica no aparelho)
+// carga digitada: aceita vírgula (teclado do iPhone em português) e ignora letras
+const kgLimpo = v => { const t = String(v ?? '').replace(',', '.').replace(/[^0-9.]/g, ''); const p = t.split('.'); return p.length > 2 ? p[0]+'.'+p.slice(1).join('') : t; };
 function saveDraft(){
   if (S.prev) return;
+  if (S.draft && S.draftKind !== 'coach') S.draft.upd = Date.now();
   try { if (S.draft && S.draftKind !== 'coach') localStorage.setItem('tc-draft-'+S.me, JSON.stringify(S.draft)); } catch(e){}
   // cópia também no servidor: se o celular apagar os dados do app (navegador do WhatsApp/Instagram, falta de espaço), o treino volta
   if (S.draft && S.draftKind !== 'coach' && S.me && S.db){ clearTimeout(S.draftTm); S.draftTm = setTimeout(draftNuvem, 1200); }
@@ -6636,15 +6639,22 @@ function clearDraft(){
   if (!S.prev && S.me && S.db) S.db.doc('sessoes/'+S.me+'/rascunho/atual').set({json:null, upd:Date.now()}).catch(() => {});
 }
 // ao abrir o app: se o aparelho perdeu o treino em andamento, busca a cópia do servidor (até 2 dias)
+// também ao voltar para o app: se a cópia do servidor for mais nova que a do aparelho (ex.: anotou em outro navegador/aparelho), usa a mais nova
 async function recuperarDraft(){
-  if (S.prev || !S.me || !S.db || loadDraft()) return;
+  if (S.prev || !S.me || !S.db) return;
   try {
     const d = await S.db.doc('sessoes/'+S.me+'/rascunho/atual').get(); if (!d.exists) return;
     const v = d.data(); if (!v || !v.json || Date.now() - (v.upd || 0) > 2 * 864e5) return;
-    const dr = JSON.parse(v.json); if (!dr || !(dr.itens || []).length || loadDraft()) return;
-    localStorage.setItem('tc-draft-'+S.me, JSON.stringify(dr)); schedule();
+    const dr = JSON.parse(v.json); if (!dr || !(dr.itens || []).length) return;
+    const loc = loadDraft();
+    if (loc && !((dr.upd || v.upd || 0) > (loc.upd || 0) + 3000)) return; // a do aparelho é a mais nova
+    if (typing()) return; // não troca enquanto a pessoa digita
+    localStorage.setItem('tc-draft-'+S.me, JSON.stringify(dr));
+    if (S.draft && S.draftKind !== 'coach' && (!loc || S.draft.id === loc.id)){ S.draft = dr; }
+    schedule();
   } catch(e){}
 }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.me && S.draftKind !== 'coach') setTimeout(() => recuperarDraft(), 800); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && S.draftTm) draftNuvem(); });
 window.addEventListener('pagehide', () => { if (S.draftTm) draftNuvem(); });
 // planilha em andamento: fica guardada no aparelho e volta sozinha se o app for atualizado ou fechado
@@ -6908,7 +6918,7 @@ function exBlock(d, it, idx){
     return el('div',{class:'srow'+(s.done ? ' done' : '')},
       el('button',{class:'stype'+(s.t ? ' t'+s.t : '')+(S.isOwner ? '' : ' ro'), text:lb, 'aria-label': S.isOwner ? 'Mudar tipo da série' : 'Tipo da série', ...(S.isOwner ? {onclick:() => { s.t = SET_TYPES[(SET_TYPES.indexOf(s.t || '') + 1) % SET_TYPES.length]; if (!s.t) delete s.t; saveDraft(); render(); }} : {disabled:true})}),
       el('input',{type:'number', inputmode:'numeric', placeholder: s.phR ? String(s.phR) : (s.phTxt || (it.tempo ? 'seg' : 'reps')), value: s.r ?? '', oninput: e => { s.r = e.target.value; saveDraft(); }}),
-      MOB_IDS.has(it.ex) ? el('span') : el('input',{type:'number', inputmode:'decimal', step:'any', placeholder: s.phKg ? s.phKg+' kg' : 'kg', value: s.kg ?? '', oninput: e => { s.kg = e.target.value; saveDraft(); }}),
+      MOB_IDS.has(it.ex) ? el('span') : el('input',{type:'text', inputmode:'decimal', autocomplete:'off', placeholder: s.phKg ? s.phKg+' kg' : 'kg', value: s.kg ?? '', oninput: e => { s.kg = kgLimpo(e.target.value); saveDraft(); }}),
       el('button',{class:'scheck'+(s.done ? ' on' : ''), text:'✓', 'aria-label':'Série feita', onclick:() => toggleDone(it, s)}),
       (S.isOwner ? el('button',{class:'link', style:'color:var(--mut)', text:'✕', 'aria-label':'Apagar série', onclick:() => { it.sets.splice(si, 1); if (!it.sets.some(x => !isWarm(x.t))) it.sets.push({r:'', kg:''}); saveDraft(); render(); }}) : null));
   });
