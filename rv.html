@@ -731,13 +731,13 @@ async function boot(){
       S.biblio = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (a.nome || '').localeCompare(b.nome || ''));
       schedule();
     }, onErr);
-  } else {
-    db.collection('treinos/'+S.me).onSnapshot(snap => {
-      S.assignedList = comLetra(snap.docs.map(d => ({id:d.id, ...d.data()})).filter(t => !t.liberaEm || t.liberaEm <= today())).sort(byNome);
-      S.assigned = S.assignedList[0] || null;
-      schedule();
-    }, onErr);
   }
+  // os treinos do próprio usuário (o treinador também pode ter os dele, ex.: preparação para prova)
+  db.collection('treinos/'+S.me).onSnapshot(snap => {
+    S.assignedList = comLetra(snap.docs.map(d => ({id:d.id, ...d.data()})).filter(t => !t.liberaEm || t.liberaEm <= today())).sort(byNome);
+    S.assigned = S.assignedList[0] || null;
+    schedule();
+  }, onErr);
 
   $('#meBtn').addEventListener('click', () => go('me'));
   $('#prevBtn').addEventListener('click', escolherPreview);
@@ -784,6 +784,7 @@ function montarView(main){
   else if (S.tab === 'grp') view = grpTab();
   else if (S.tab === 'area') view = S.isOwner ? alunosView() : areaView(S.me, S.myFicha, S.myAvs);
   else if (S.tab === 'treino') view = (S.isOwner ? alunosView() : treinoView());
+  else if (S.tab === 'meutreino') view = treinoView();
   else if (S.tab === 'dieta') view = (S.isOwner ? alunosView() : dietaView());
   else if (S.tab === 'dietaEd') view = dietaEdView();
   else if (S.tab === 'ficha') view = fichaView();
@@ -825,7 +826,7 @@ function restaurarTela(){
   let v; try { v = JSON.parse(sessionStorage.getItem('tc-tela') || 'null'); } catch(e){}
   if (!v || !v.tab || v.tab === 'home') return false;
   if (v.rankCh) S.rankCh = v.rankCh; if (v.feedGroup) S.feedGroup = v.feedGroup;
-  const simples = ['treino','dieta','area','rank','chal','grp','feed','me','logbook'].concat(S.isOwner ? ['biblio'] : []);
+  const simples = ['treino','dieta','area','rank','chal','grp','feed','me','logbook'].concat(S.isOwner ? ['biblio','meutreino'] : []);
   S.restoreY = v.y || 0;
   if (simples.includes(v.tab)){ go(v.tab); return true; }
   if (v.tab === 'user' && v.viewUser){ go('user', v.viewUser); return true; }
@@ -1877,9 +1878,19 @@ function muralResumo(){
   if (list.length) box.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:4px', text:'Ver o mural completo', onclick:() => { S.feedGroup = null; go('feed'); }}));
   return box;
 }
+// prova-alvo do próprio treinador (aparece no painel com a contagem regressiva)
+const PROVA = {nome:'HYROX São Paulo (dupla)', data:'2027-05-08', fim:'2027-05-09'};
 function painelView(){
   const wrap = el('div',{class:'home'}), t = today();
   wrap.append(topoOla('💪'));
+  if ((S.assignedList || []).length && t <= PROVA.fim){
+    const d = Math.round((new Date(PROVA.data+'T12:00:00') - new Date(t+'T12:00:00')) / 864e5);
+    wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px;cursor:pointer', onclick:() => go('meutreino')},
+      el('div',{class:'row', style:'align-items:center'},
+        el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:'🏁 Preparação '+PROVA.nome}),
+          el('div',{class:'mut', style:'font-size:13px;margin-top:2px', text:(d > 0 ? 'faltam '+d+' dias' : d === 0 ? 'é hoje!' : 'boa prova!')+' · '+fmtDate(PROVA.data)+' e '+fmtDate(PROVA.fim)})),
+        el('span',{class:'btn ghost sm', style:'width:auto;flex:none', text:'Meus treinos →'}))));
+  }
   const alunos = [...S.members.keys()].filter(id => id !== S.me);
   const ult = new Map(); for (const k of S.checkins) if (!ult.has(k.u) || k.date > ult.get(k.u)) ult.set(k.u, k.date);
   const hoje = new Set(S.checkins.filter(k => k.date === t).map(k => k.u)).size;
