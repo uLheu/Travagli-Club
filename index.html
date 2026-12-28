@@ -3952,6 +3952,7 @@ function alunoSheet(id){
   const nome = el('input',{value:f.nome || (id ? nick(id) : ''), placeholder:'Nome completo', maxlength:80});
   const idade = el('input',{inputmode:'numeric', value:f.idade || '', placeholder:'anos'}), alt = el('input',{inputmode:'decimal', value:f.altura || '', placeholder:'cm'});
   const wa = el('input',{inputmode:'tel', value:f.whatsapp || '', placeholder:'DDD + número'});
+  const em = el('input',{type:'email', inputmode:'email', autocapitalize:'off', autocorrect:'off', value:f.email || '', placeholder:'aluno@email.com'});
   let sexo = f.sexo || sexoDe(id || '') || '', tipo = f.tipo || '';
   const sx = el('div',{class:'chips'}), tp = el('div',{class:'chips'});
   const drawS = () => sx.replaceChildren(...[['F','Feminino'],['M','Masculino']].map(([k, l]) => el('button',{class:'chip'+(sexo === k ? ' on' : ''), text:l, onclick:() => { sexo = k; drawS(); }})));
@@ -3964,10 +3965,11 @@ function alunoSheet(id){
     el('label',{text:'Sexo'}), sx, el('label',{text:'Modalidade'}), tp,
     el('div',{class:'row', style:'gap:10px'}, el('div',{style:'flex:1'}, el('label',{text:'Idade'}), idade), el('div',{style:'flex:1'}, el('label',{text:'Altura'}), alt)),
     el('label',{text:'WhatsApp'}), wa,
+    el('label',{text:'E-mail (para convidar para o app)'}), em,
     el('button',{class:'btn', style:'width:100%;margin-top:14px', text:'Salvar', onclick: async () => {
       if (semConta && !nome.value.trim()) return toast('Escreva o nome');
       const nid = id || 'al-'+newId(), cur = S.fichas.get(nid) || {};
-      const d = {...cur, sexo:sexo || null, tipo:tipo || cur.tipo || '', idade:avNum(idade.value), altura:avNum(alt.value), whatsapp:wa.value.trim()};
+      const d = {...cur, sexo:sexo || null, tipo:tipo || cur.tipo || '', idade:avNum(idade.value), altura:avNum(alt.value), whatsapp:wa.value.trim(), email:em.value.trim().toLowerCase()};
       if (semConta){ d.nome = nome.value.trim(); d.semLogin = true; d.criadoEm = cur.criadoEm || today(); }
       const ok = await w(() => S.db.doc('fichas/'+nid).set(d), 'Salvo ✓');
       if (ok){ S.fichas.set(nid, d); closeSheet(); if (novo) openFicha(nid); else render(); }
@@ -4019,7 +4021,7 @@ function ligarSheet(pid){
 
 // ---------- avaliação física: as mesmas telas e o mesmo PDF do app de avaliação (avx.js) ----------
 const AVX_CFG = {prof:{nome:'Leonardo Travagli', logo:'builtin', fundo:'escuro', destaque:'#1f9fe3', destaque2:'#6fd0ff', instagram:'leo.cazerta', whatsapp:'14997021278'}, logos:{builtin:'img/avx-leo.png', icon:'img/avx-leo-icon.png'}, css:{bg:'#05070b', card:'#0d1219', card2:'#141b25', line:'#1f2a38', blue:'#1f9fe3', blue2:'#1478b0'}};
-const AVX_V = 4;
+const AVX_V = 5;
 let avxCarga = null, pdfLibCarga = null;
 function avxCarregar(){
   if (window.AVX) return Promise.resolve();
@@ -4050,7 +4052,7 @@ const AVX_H = {
     return path;
   },
   salvarAluno: async (id, d) => {
-    const cur = S.fichas.get(id) || {}, upd = {...cur, sexo:d.sexo, idade:d.idade, altura:d.altura, whatsapp:d.whatsapp};
+    const cur = S.fichas.get(id) || {}, upd = {...cur, sexo:d.sexo, idade:d.idade, altura:d.altura, whatsapp:d.whatsapp, email:d.email || cur.email || ''};
     if (cur.tipo || d.modalidade === 'consultoria') upd.tipo = d.modalidade === 'consultoria' ? 'Consultoria' : 'Personal';
     if (ehPre(id)) upd.nome = d.nome; else upd.avNome = d.nome;
     await S.db.doc('fichas/'+id).set(upd); S.fichas.set(id, upd);
@@ -4088,7 +4090,7 @@ async function avxAluno(id){
   const lerAnam = S.db.doc('fichas/'+id+'/anamnese/prof').get().then(d => { const v = d.exists ? d.data() : {}; avxAnamCache.set(id, v); return v; }).catch(() => ({}));
   const v = avxAnamCache.has(id) ? avxAnamCache.get(id) : await lerAnam;
   an = v.r || null; em = v.em || null;
-  return {id, nome:f.avNome || f.nome || nick(id), sexo:sexoDe(id) || 'F', idade:f.idade ?? null, altura:f.altura ?? null, whatsapp:f.whatsapp || '', modalidade:f.tipo === 'Consultoria' ? 'consultoria' : 'personal', resp:'leo', anamnese:an, anamneseEm:em};
+  return {id, nome:f.avNome || f.nome || nick(id), sexo:sexoDe(id) || 'F', idade:f.idade ?? null, altura:f.altura ?? null, whatsapp:f.whatsapp || '', email:f.email || '', modalidade:f.tipo === 'Consultoria' ? 'consultoria' : 'personal', resp:'leo', anamnese:an, anamneseEm:em};
 }
 // abre a avaliação; tela: 'aluno', 'nova', 'editar', 'ver', 'anamnese', 'dados' ou 'pdf'
 async function avxAbrir(id, tela, avId){

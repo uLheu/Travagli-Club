@@ -283,6 +283,7 @@ function vAlunoForm(c) {
       <label class="f">Modalidade</label>
       <div class="chips" data-chips="mod">${[["personal", "Personal"], ["consultoria", "Consultoria"]].map(([k, l]) => `<button class="chip" data-act="chip" data-v="${k}" aria-pressed="${md === k}">${l}</button>`).join("")}</div>
       <label class="f">WhatsApp (opcional)</label><input class="in" id="fZap" inputmode="tel" value="${esc(a?.whatsapp || "")}">
+      <label class="f">E-mail (para convidar para o app)</label><input class="in" id="fEmail" type="email" inputmode="email" autocapitalize="off" autocorrect="off" value="${esc(a?.email || "")}" placeholder="aluno@email.com">
       <div style="display:${FIXO ? "none" : "block"}"><label class="f">Responsável</label>
       <div class="chips" data-chips="resp">${["leo", "noiva"].map(k => `<button class="chip" data-act="chip" data-v="${k}" aria-pressed="${rp === k}">${esc(profNome(k))}</button>`).join("")}</div></div>
     </div>
@@ -569,7 +570,7 @@ EV("click", async e => {
     }
     case "salvarAluno": {
       const nome = $("#fNome").value.trim(); if (!nome) return toast("Informe o nome");
-      const dados = { nome, sexo: chipVal("sexo")[0] || "F", idade: num($("#fIdade").value), altura: num($("#fAlt").value), whatsapp: $("#fZap").value.trim(), resp: chipVal("resp")[0] || "leo", modalidade: chipVal("mod")[0] || "personal" };
+      const dados = { nome, sexo: chipVal("sexo")[0] || "F", idade: num($("#fIdade").value), altura: num($("#fAlt").value), whatsapp: $("#fZap").value.trim(), email: ($("#fEmail")?.value || "").trim().toLowerCase(), resp: chipVal("resp")[0] || "leo", modalidade: chipVal("mod")[0] || "personal" };
       el.disabled = true;
       if (id) { if (await guardar(() => HK.salvarAluno(id, dados))) { Object.assign(aluno(id), dados); toast("Dados salvos"); back(); } else el.disabled = false; }
       else {
