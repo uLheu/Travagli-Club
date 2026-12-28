@@ -2868,7 +2868,7 @@ async function gerarPdfDieta(D, nomeAluno, nomeLivre){
     const cv = document.createElement('canvas'); cv.width = Math.round(PW*K); cv.height = Math.round(PH*K);
     const c = cv.getContext('2d'); c.scale(K, K); c.fillStyle = '#fff'; c.fillRect(0, 0, PW, PH); c.textBaseline = 'alphabetic';
     if (i === 0){
-      const g = c.createLinearGradient(0, 0, PW, 0); g.addColorStop(0, '#14110d'); g.addColorStop(1, '#3a2e1d'); c.fillStyle = g; c.fillRect(0, 0, PW, 118);
+      const g = c.createLinearGradient(0, 0, PW, 0); g.addColorStop(0, '#14110d'); g.addColorStop(1, '#3a2e1d'); c.fillStyle = g; c.fillRect(0, 0, PW, 118); pdfDeco(c, PW);
       if (logo){ const lh = 86, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 4, 16, lw, lh); }
       c.textAlign = 'right'; fnt(c, 800, 21); c.fillStyle = '#fff'; c.fillText('PLANO ALIMENTAR', PW - M, 52);
       fnt(c, 600, 13); c.fillStyle = '#ecd3a3'; c.fillText(nomeAluno || '', PW - M, 72);
@@ -2879,7 +2879,7 @@ async function gerarPdfDieta(D, nomeAluno, nomeLivre){
       caixas.forEach(([n, v, cor], k) => { const x = M + k*(cw + 10); c.fillStyle = '#fff'; c.strokeStyle = '#ece3d4'; c.lineWidth = 1; rr(c, x, 134, cw, 50, 10); c.fill(); c.stroke();
         fnt(c, 800, 16); c.fillStyle = cor; c.textAlign = 'center'; c.fillText(v, x + cw/2, 158); fnt(c, 600, 8.5); c.fillStyle = CI; c.fillText(n.toUpperCase(), x + cw/2, 174); c.textAlign = 'left'; });
     } else {
-      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46);
+      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46); c.fillStyle = '#b8935a'; c.fillRect(0, 46, PW, 2.5);
       if (logo){ const lh = 34, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 2, 6, lw, lh); }
       c.textAlign = 'right'; fnt(c, 700, 10.5); c.fillStyle = '#fff'; c.fillText('PLANO ALIMENTAR · '+(nomeAluno || ''), PW - M, 28); c.textAlign = 'left';
     }
@@ -2984,6 +2984,13 @@ function cxSegs(t){ // mesmos pedaços do gráfico do treino: [{d (s), z, rec}]
   }
   return out;
 }
+// enfeite do cabeçalho dos PDFs: faixa de destaque e formas suaves
+function pdfDeco(c, PW){
+  c.save(); c.beginPath(); c.rect(0, 0, PW, 118); c.clip(); c.globalAlpha = .07; c.fillStyle = '#ecd3a3';
+  c.beginPath(); c.arc(PW - 60, -10, 95, 0, 7); c.fill(); c.beginPath(); c.arc(PW - 190, 140, 70, 0, 7); c.fill();
+  c.globalAlpha = .05; c.beginPath(); c.moveTo(PW*0.42, 118); c.lineTo(PW*0.58, 0); c.lineTo(PW*0.66, 0); c.lineTo(PW*0.5, 118); c.closePath(); c.fill();
+  c.restore(); c.fillStyle = '#b8935a'; c.fillRect(0, 118, PW, 4);
+}
 // monta as páginas do PDF (cabeçalho com a logo, rodapé e quebra de página) a partir de blocos {h, draw, cab}
 function pdfPaginas(blocos, {titulo, nomeAluno, sub, arquivo, logo, PW, PH, K, M, LW, TX, CI, fnt}){
   // paginação (o título da semana não fica sozinho no fim da página)
@@ -2997,13 +3004,13 @@ function pdfPaginas(blocos, {titulo, nomeAluno, sub, arquivo, logo, PW, PH, K, M
     const cv = document.createElement('canvas'); cv.width = Math.round(PW*K); cv.height = Math.round(PH*K);
     const c = cv.getContext('2d'); c.scale(K, K); c.fillStyle = '#fff'; c.fillRect(0, 0, PW, PH); c.textBaseline = 'alphabetic';
     if (i === 0){
-      const gr = c.createLinearGradient(0, 0, PW, 0); gr.addColorStop(0, '#14110d'); gr.addColorStop(1, '#3a2e1d'); c.fillStyle = gr; c.fillRect(0, 0, PW, 118);
+      const gr = c.createLinearGradient(0, 0, PW, 0); gr.addColorStop(0, '#14110d'); gr.addColorStop(1, '#3a2e1d'); c.fillStyle = gr; c.fillRect(0, 0, PW, 118); pdfDeco(c, PW);
       if (logo){ const lh = 86, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 4, 16, lw, lh); }
       c.textAlign = 'right'; fnt(c, 800, 21); c.fillStyle = '#fff'; c.fillText(titulo, PW - M, 52);
       fnt(c, 600, 13); c.fillStyle = '#ecd3a3'; c.fillText(nomeAluno || '', PW - M, 72);
       fnt(c, 500, 9); c.fillStyle = '#c9bba5'; c.fillText(sub+' · gerado em '+fmtDate(today()), PW - M, 90); c.textAlign = 'left';
     } else {
-      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46);
+      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46); c.fillStyle = '#b8935a'; c.fillRect(0, 46, PW, 2.5);
       if (logo){ const lh = 34, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 2, 6, lw, lh); }
       c.textAlign = 'right'; fnt(c, 700, 10.5); c.fillStyle = '#fff'; c.fillText(titulo+(nomeAluno ? ' · '+nomeAluno : ''), PW - M, 28); c.textAlign = 'left';
     }
@@ -3034,23 +3041,27 @@ async function gerarPdfHyrox(lista, nomeAluno){
     for (const p of String(txt || '').split(/\s+/)){ const t = lin ? lin+' '+p : p; if (meio.measureText(t).width > larg && lin){ out.push(lin); lin = p; } else lin = t; } if (lin) out.push(lin); return out.length ? out : ['']; };
   const COR = {aquec:'#30a46c', engine:'#b8935a', forca:'#8e4ec6', flow:'#e5484d', comp:'#f5a524', final:'#2a2116'};
   const blocos = [];
-  for (const t of [...trs].sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt', {numeric:true}))){
+  for (const t of [...trs].sort((a, b) => (a.liberaEm || '').localeCompare(b.liberaEm || '') || (+a.ts || 0) - (+b.ts || 0) || (a.nome || '').localeCompare(b.nome || '', 'pt', {numeric:true}))){
     const dir = [t.foco, t.rpe ? 'RPE '+t.rpe : '', t.div ? 'Cargas: '+t.div : ''].filter(Boolean).join('  ·  ');
-    blocos.push({h:38, cab:true, draw:(c, y) => { c.fillStyle = AZE; rr(c, M, y, LW, 28, 8); c.fill();
+    fnt(meio, 800, 12); const wT = meio.measureText(String(t.nome || 'Treino de Hyrox')).width; fnt(meio, 600, 9); const wD = dir ? meio.measureText(dir).width : 0;
+    const duas = dir && (wT + wD + 60 > LW), hC = duas ? 44 : 28;
+    blocos.push({h:hC + 10, cab:true, draw:(c, y) => { const g = c.createLinearGradient(M, 0, M + LW, 0); g.addColorStop(0, '#14110d'); g.addColorStop(1, '#3a2e1d'); c.fillStyle = g; rr(c, M, y, LW, hC, 9); c.fill();
       c.strokeStyle = '#c9bba5'; c.lineWidth = 1; rr(c, M + 10, y + 8, 12, 12, 3); c.stroke();
       fnt(c, 800, 12); c.fillStyle = '#fff'; c.fillText(String(t.nome || 'Treino de Hyrox'), M + 30, y + 18.5);
-      if (dir){ c.textAlign = 'right'; fnt(c, 600, 9); c.fillStyle = '#9fd8f5'; c.fillText(dir, M + LW - 12, y + 18.5); c.textAlign = 'left'; } }});
+      if (dir){ fnt(c, 600, 9); c.fillStyle = '#ecd3a3'; if (duas) c.fillText(dir, M + 30, y + 34); else { c.textAlign = 'right'; c.fillText(dir, M + LW - 12, y + 18.5); c.textAlign = 'left'; } } }});
     (t.blocos || []).forEach((b, bi) => {
       const tag = (hxPapelTxt(b) || 'Bloco '+(bi + 1)).toUpperCase(), nm = b.nome && b.nome !== hxPapelTxt(b) ? b.nome : '', fm = hxFmtTxt(b);
       const lin = (b.itens || []).map((it, k) => quebra((b.fmt === 'emom' ? 'Min '+(k + 1)+': ' : '')+hxItTxt(it), 500, 10, LW - 52));
-      const h = 40 + lin.reduce((a, l) => a + l.length*13.5 + 2, 0) + 6;
+      fnt(meio, 800, 8); const twM = meio.measureText(tag).width + 14;
+      const titL = quebra(nm ? nm+'  ·  '+fm : fm, 700, 10.5, LW - twM - 36), extra = (titL.length - 1)*13;
+      const h = 40 + extra + lin.reduce((a, l) => a + l.length*13.5 + 2, 0) + 6;
       blocos.push({h, draw:(c, y) => {
         c.fillStyle = '#fff'; c.strokeStyle = '#ece3d4'; c.lineWidth = .8; rr(c, M, y, LW, h - 8, 10); c.fill(); c.stroke();
         c.fillStyle = COR[b.papel] || AZ; rr(c, M, y, 4, h - 8, 2); c.fill();
         fnt(c, 800, 8); const tw = c.measureText(tag).width + 14; c.fillStyle = COR[b.papel] || AZ; rr(c, M + 14, y + 10, tw, 15, 7.5); c.fill();
         c.fillStyle = '#fff'; c.fillText(tag, M + 21, y + 20.5);
-        fnt(c, 700, 10.5); c.fillStyle = TX; const tit = nm ? nm+'  ·  '+fm : fm; c.fillText(quebra(tit, 700, 10.5, LW - tw - 36)[0], M + 22 + tw, y + 21.5);
-        let yy = y + 42;
+        fnt(c, 700, 10.5); c.fillStyle = TX; titL.forEach((s2, i) => c.fillText(s2, M + 22 + tw, y + 21.5 + i*13));
+        let yy = y + 42 + extra;
         for (const l of lin){ c.fillStyle = COR[b.papel] || AZ; c.beginPath(); c.arc(M + 22, yy - 3.5, 2.6, 0, 7); c.fill();
           fnt(c, 500, 10); c.fillStyle = '#26323f'; l.forEach((s2, i) => c.fillText(s2, M + 32, yy + i*13.5)); yy += l.length*13.5 + 2; }
       }});
@@ -3065,6 +3076,95 @@ async function gerarPdfHyrox(lista, nomeAluno){
   pdfPaginas(blocos, {titulo:'TREINOS DE HYROX', nomeAluno, sub:trs.length+(trs.length === 1 ? ' treino' : ' treinos'), arquivo:'Treinos de Hyrox - '+(nomeAluno || 'RV Club')+'.pdf', logo, PW, PH, K, M, LW, TX, CI, fnt});
 }
 
+// ---------- PDF dos treinos de musculação (para quem prefere o papel) ----------
+async function gerarPdfMusc(lista, nomeAluno){
+  const trs = (lista || []).filter(t => isMusc(t) && (t.itens || []).length).sort((a, b) => (a.letra || 'Z').localeCompare(b.letra || 'Z') || (a.nome || '').localeCompare(b.nome || '', 'pt', {numeric:true}));
+  if (!trs.length){ toast('Nenhum treino de musculação para colocar no PDF.'); return; }
+  toast('Gerando o PDF…');
+  try { await document.fonts.ready; } catch(e){}
+  let logo = null; try { logo = await loadImg('img/rv1.png'); } catch(e){}
+  const PW = 595.28, PH = 841.89, K = 2.6, M = 34, AZ = '#b8935a', AZC = '#ecd3a3', AZE = '#2a2116', TX = '#1f1a14', CI = '#857a6c', LW = PW - 2*M;
+  const LINHA = '#ece3d4', FUNDO = '#faf6ef', FF = 'Inter, "Helvetica Neue", Arial, sans-serif';
+  const meio = document.createElement('canvas').getContext('2d');
+  const fnt = (c, peso, tam) => { c.font = peso+' '+tam+'px '+FF; };
+  const quebra = (txt, peso, tam, larg) => { fnt(meio, peso, tam); const out = []; let lin = '';
+    for (const p of String(txt || '').split(/\s+/)){ const t = lin ? lin+' '+p : p; if (meio.measureText(t).width > larg && lin){ out.push(lin); lin = p; } else lin = t; } if (lin) out.push(lin); return out.length ? out : ['']; };
+  // colunas
+  const X = {n:M + 10, ex:M + 36, ser:M + 292, rep:M + 340, des:M + 392, car:M + 432};
+  const BOX = 4, BW = (LW - (X.car - M) - 10 - (BOX - 1)*4) / BOX, WEX = X.ser - X.ex - 10;
+  const blocos = [];
+  for (const t of trs){
+    const its = treinoItens(t.itens), ord = [...its.filter(i => i.bloco === 'prep'), ...its.filter(i => i.bloco !== 'prep')];
+    const nPrinc = ord.filter(i => i.bloco !== 'prep').length;
+    const seriesTot = ord.reduce((a, i) => a + (+i.sr || 0), 0);
+    // cabeçalho do treino
+    blocos.push({h:84, cab:true, draw:(c, y) => {
+      const g = c.createLinearGradient(M, 0, M + LW, 0); g.addColorStop(0, '#14110d'); g.addColorStop(1, '#3a2e1d');
+      c.fillStyle = g; rr(c, M, y, LW, 48, 12); c.fill();
+      c.fillStyle = AZ; c.beginPath(); c.arc(M + 26, y + 24, 15, 0, 7); c.fill();
+      fnt(c, 800, 15); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t.letra || '•', M + 26, y + 29.5); c.textAlign = 'left';
+      fnt(c, 800, 14); c.fillStyle = '#fff'; c.fillText(quebra(String(t.nome || 'Treino'), 800, 14, LW - 220)[0], M + 50, y + 22);
+      fnt(c, 600, 9); c.fillStyle = AZC; c.fillText(nPrinc+(nPrinc === 1 ? ' exercício' : ' exercícios')+'  ·  '+seriesTot+' séries válidas', M + 50, y + 36);
+      // datas para marcar
+      c.textAlign = 'right'; fnt(c, 700, 7.5); c.fillStyle = '#c9bba5'; c.fillText('DATAS', M + LW - 12, y + 15); c.textAlign = 'left';
+      for (let k = 0; k < 4; k++){ const bx = M + LW - 12 - (4 - k)*38 + 4; c.strokeStyle = '#c9bba5'; c.lineWidth = .8; rr(c, bx, y + 21, 32, 17, 4); c.stroke(); }
+      // cabeçalho da tabela (junto, para não ficar sozinho no fim da página)
+      y += 62;
+      fnt(c, 700, 7.5); c.fillStyle = CI;
+      c.fillText('EXERCÍCIO', X.ex, y + 12); c.textAlign = 'center';
+      c.fillText('SÉRIES', X.ser + 20, y + 12); c.fillText('REPS', X.rep + 22, y + 12); c.fillText('DESC.', X.des + 18, y + 12);
+      c.textAlign = 'left'; c.fillText('CARGA (kg) · SEM. 1 a 4', X.car + 2, y + 12);
+      c.strokeStyle = LINHA; c.lineWidth = 1; c.beginPath(); c.moveTo(M, y + 18); c.lineTo(M + LW, y + 18); c.stroke();
+    }});
+    let num = 0, secAtual = null;
+    ord.forEach((it, idx) => {
+      const sec = it.bloco === 'prep' ? 'prep' : 'main';
+      if (sec !== secAtual){ secAtual = sec; if (sec === 'prep' || ord.some(i => i.bloco === 'prep'))
+        blocos.push({h:20, draw:(c, y) => { fnt(c, 800, 8); c.fillStyle = AZ; c.fillText(sec === 'prep' ? 'PREPARAÇÃO' : 'PARTE PRINCIPAL', M + 4, y + 13); }}); }
+      const g = setNome(ord, idx), iniG = g && !(idx > 0 && ord[idx-1].bi), fimG = g && !it.bi;
+      if (iniG) blocos.push({h:20, cab:true, draw:(c, y) => {
+        c.fillStyle = 'rgba(212,179,127,.10)'; rr(c, M, y + 4, LW, 20, 8); c.fill(); c.fillStyle = AZ; rr(c, M, y + 4, 4, 20, 2); c.fill();
+        fnt(c, 800, 8.5); const tag = g.toUpperCase(); const tw = c.measureText(tag).width + 14; c.fillStyle = AZ; rr(c, M + 12, y + 7.5, tw, 13, 6.5); c.fill();
+        c.fillStyle = '#fff'; c.fillText(tag, M + 19, y + 17); fnt(c, 600, 8); c.fillStyle = TX; c.fillText('faça um seguido do outro, sem descanso · descanse só no final', M + 20 + tw, y + 17);
+      }});
+      num++;
+      const nome = exNome(it.ex) !== it.ex ? exNome(it.ex) : (it.nome || it.ex);
+      const det = [it.uni ? 'unilateral, reps por lado' : (MOB_LADO.has(it.ex) ? 'cada lado' : ''), prepTxt(it) ? 'antes: '+prepTxt(it) : '', it.prescr].filter(Boolean).join(' · ');
+      const ln = quebra(nome, 700, 10, WEX), ld = det ? quebra(det, 500, 8, WEX) : [];
+      const h = Math.max(30, 10 + ln.length*12.5 + ld.length*10.5 + 8) + (fimG ? 6 : 0);
+      const n0 = num, emG = !!g;
+      blocos.push({h, draw:(c, y) => {
+        const hh = h - (fimG ? 6 : 0);
+        if (emG){ c.fillStyle = 'rgba(212,179,127,.10)'; c.fillRect(M, y, LW, hh); c.fillStyle = AZ; c.fillRect(M, y, 4, hh);
+          if (fimG){ c.fillStyle = 'rgba(212,179,127,.10)'; rr(c, M, y + hh - 8, LW, 8, 4); c.fill(); } }
+        else if (n0 % 2 === 0){ c.fillStyle = FUNDO; rr(c, M, y + 1, LW, hh - 2, 8); c.fill(); }
+        c.fillStyle = emG ? AZ : AZE; c.beginPath(); c.arc(X.n + 6, y + 15, 9, 0, 7); c.fill();
+        fnt(c, 800, 9); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(String(n0), X.n + 6, y + 18.3); c.textAlign = 'left';
+        let yy = y + 15; fnt(c, 700, 10); c.fillStyle = TX; ln.forEach(s2 => { c.fillText(s2, X.ex, yy); yy += 12.5; });
+        fnt(c, 500, 8); c.fillStyle = CI; ld.forEach(s2 => { c.fillText(s2, X.ex, yy - 1.5); yy += 10.5; });
+        c.textAlign = 'center'; fnt(c, 800, 12); c.fillStyle = TX; c.fillText(it.sr ? String(it.sr) : '–', X.ser + 20, y + 18);
+        fnt(c, 700, 10); c.fillText(repsTxt(it) ? repsTxt(it)+(it.tempo ? ' s' : '') : '–', X.rep + 22, y + 18);
+        fnt(c, 600, 9); c.fillStyle = CI; c.fillText(it.desc || '–', X.des + 18, y + 18); c.textAlign = 'left';
+        for (let k = 0; k < BOX; k++){ const bx = X.car + k*(BW + 4); c.fillStyle = '#fff'; c.strokeStyle = '#c9bba5'; c.lineWidth = .7; rr(c, bx, y + 6, BW, 17, 4); c.fill(); c.stroke(); }
+      }});
+    });
+    if (String(t.obs || '').trim()){ const lo = []; for (const p of String(t.obs).trim().split('\n')) lo.push(...quebra(p, 500, 9, LW - 40));
+      const h = 26 + lo.length*12 + 12;
+      blocos.push({h, draw:(c, y) => { c.fillStyle = '#fff7e6'; rr(c, M, y + 6, LW, h - 12, 10); c.fill(); c.fillStyle = '#f59e0b'; rr(c, M, y + 6, 4, h - 12, 2); c.fill();
+        fnt(c, 800, 9); c.fillStyle = TX; c.fillText('OBSERVAÇÕES', M + 16, y + 22); fnt(c, 500, 9); c.fillStyle = '#4a4034'; lo.forEach((s2, i) => c.fillText(s2, M + 16, y + 36 + i*12)); }}); }
+    blocos.push({h:18, draw:() => {}});
+  }
+  // como ler
+  const guia = [['Séries', 'número de séries válidas (pesadas, perto da falha).'], ['Antes', 'aquecimento (leve, ~10 reps) e aproximação (carga perto da de trabalho, poucas reps).'],
+    ['Reps', 'faixa de repetições. Chegou no máximo em todas as séries? Suba a carga na próxima vez.'], ['Desc.', 'descanso entre as séries.'], ['Bi-set / tri-set', 'exercícios em sequência, sem descanso entre eles; descanse só no fim.']];
+  const lg = guia.map(([k, v]) => quebra(v, 500, 9, LW - 130));
+  const hg = 40 + lg.reduce((a, l) => a + l.length*12 + 4, 0) + 8;
+  blocos.push({h:hg, draw:(c, y) => { c.fillStyle = FUNDO; rr(c, M, y, LW, hg - 8, 12); c.fill(); c.fillStyle = AZ; rr(c, M, y, 4, hg - 8, 2); c.fill();
+    fnt(c, 800, 11); c.fillStyle = TX; c.fillText('Como ler a sua ficha', M + 16, y + 22);
+    let yy = y + 40; guia.forEach(([k], i) => { fnt(c, 800, 9); c.fillStyle = AZ; c.fillText(k, M + 16, yy); fnt(c, 500, 9); c.fillStyle = '#4a4034'; lg[i].forEach((s2, j) => c.fillText(s2, M + 112, yy + j*12)); yy += lg[i].length*12 + 4; });
+  }});
+  pdfPaginas(blocos, {titulo:'TREINO DE MUSCULAÇÃO', nomeAluno, sub:trs.length+(trs.length === 1 ? ' treino' : ' treinos'), arquivo:'Treino de musculação - '+(nomeAluno || 'RV Club')+'.pdf', logo, PW, PH, K, M, LW, TX, CI, fnt});
+}
 async function gerarPdfCorrida(lista, nomeAluno, verTudo){
   const trs = (lista || []).filter(t => tipoT(t) === 'cardio' && (verTudo || !t.liberaEm || t.liberaEm <= today()));
   if (!trs.length){ toast('Nenhum treino de corrida para colocar no PDF.'); return; }
@@ -3159,7 +3259,7 @@ async function relatorioMensal(uid, ano, mes){
     const fnt = (p, t) => { c.font = p+' '+t+'px '+FF; };
     try { await document.fonts.ready; } catch(e){}
     c.fillStyle = '#fff'; c.fillRect(0, 0, PW, PH);
-    const gr = c.createLinearGradient(0, 0, PW, 0); gr.addColorStop(0, '#14110d'); gr.addColorStop(1, '#3a2e1d'); c.fillStyle = gr; c.fillRect(0, 0, PW, 118);
+    const gr = c.createLinearGradient(0, 0, PW, 0); gr.addColorStop(0, '#14110d'); gr.addColorStop(1, '#3a2e1d'); c.fillStyle = gr; c.fillRect(0, 0, PW, 118); pdfDeco(c, PW);
     if (logo){ const lh = 86, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 4, 16, lw, lh); }
     c.textAlign = 'right'; fnt(800, 21); c.fillStyle = '#fff'; c.fillText('RELATÓRIO MENSAL', PW - M, 50);
     fnt(600, 13); c.fillStyle = '#ecd3a3'; c.fillText(nick(uid), PW - M, 70); fnt(500, 10); c.fillStyle = '#c9bba5'; c.fillText(MESES[mes-1]+' de '+ano, PW - M, 88); c.textAlign = 'left';
@@ -4448,6 +4548,7 @@ function fichaView(){
       el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Hyrox', onclick:() => openHx(id, null)}),
       el('button',{class:'btn ghost sm', style:'flex:1', text:'＋ Cardio', onclick:() => openCx(id, null)})),
     el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'🏃 Planilha de corrida por distância (ex.: 5 km)', onclick:() => cxGeradorSheet(id)}),
+    trs.some(t => isMusc(t) && (t.itens || []).length) ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'📄 PDF do treino de musculação', onclick:() => gerarPdfMusc(trs, nick(id))}) : null,
     trs.some(t => tipoT(t) === 'cardio') ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'📄 PDF da planilha de corrida', onclick:() => gerarPdfCorrida(trs, nick(id), true)}) : null,
     trs.some(t => tipoT(t) === 'hyrox') ? el('button',{class:'btn ghost sm', style:'width:100%;margin-top:8px', text:'📄 PDF dos treinos de Hyrox', onclick:() => gerarPdfHyrox(trs, nick(id))}) : null,
     el('div',{class:'row', style:'gap:8px;margin-top:8px'},
@@ -5063,7 +5164,7 @@ function normDesc(v){
   const secs = /min/i.test(s) ? n * 60 : n;
   return [30, 45, 60, 90, 120].reduce((a, b) => Math.abs(b - secs) < Math.abs(a - secs) ? b : a) + 's';
 }
-function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:String(i.nome || exNome(i.ex)).replace(' (figura 4)',''), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: (semPrep(i.ex) || !i.apManual) ? 0 : (+i.ap || 0), apManual: !semPrep(i.ex) && !!i.apManual && (+i.ap || 0) > 0, desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || semPrep(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmin || 0), rmax:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmax || 0), uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo || ISO_TEMPO.has(i.ex)})); }
+function treinoItens(itens){ return (itens || []).map(i => ({ex:i.ex, nome:String(i.nome || exNome(i.ex)).replace(' (figura 4)',''), prescr:i.prescr || '', aq: semPrep(i.ex) ? 0 : (+i.aq || 0), ap: (semPrep(i.ex) || !i.apManual) ? 0 : (+i.ap || 0), apManual: !semPrep(i.ex) && !!i.apManual && (+i.ap || 0) > 0, desc:normDesc(i.desc), bloco: (i.bloco === 'prep' || MOB_IDS.has(i.ex)) ? 'prep' : 'main', sr:+i.sr || 0, rmin:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmin || 0), rmax:(ISO_TEMPO.has(i.ex) && !i.tempo) ? isoSeg(i.ex) : (+i.rmax || 0), uni:!!i.uni, bi:!!i.bi, tempo:!!i.tempo || ISO_TEMPO.has(i.ex)})); }
 const roundLoad = x => x >= 20 ? Math.round(x/2.5)*2.5 : Math.max(1, Math.round(x));
 const isWarm = t => t === 'A' || t === 'P';
 const prepTxt = i => [i.aq ? i.aq+' aquec.' : '', i.ap ? i.ap+' aprox.' : ''].filter(Boolean).join(' + ');
@@ -6076,6 +6177,7 @@ function treinosAluno(wrap, lista, sessoes){
   wrap.append(abasTipo(tab, k => { S.trTab = k; render(); }));
   const doTipo = lista.filter(t => tipoT(t) === tab);
   if (tab === 'cardio'){ wrap.append(cxSemana((sessoes || []).filter(x => !x.livre))); wrap.append(cxLivreCard(sessoes || [])); }
+  if (tab === 'musc' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar o treino em PDF', onclick:() => gerarPdfMusc(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (tab === 'hyrox' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar os treinos em PDF', onclick:() => gerarPdfHyrox(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (tab === 'cardio' && doTipo.length) wrap.append(el('button',{class:'btn ghost sm', style:'width:100%;margin:0 0 12px', text:'📄 Baixar a planilha em PDF', onclick:() => gerarPdfCorrida(doTipo, S.isOwner ? '' : nick(S.me))}));
   if (!doTipo.length){
@@ -6985,7 +7087,7 @@ function addEx(id){
   const d = S.draft; if (!d) return;
   if (S.draftKind === 'coach'){
     if (S.swapIdx != null && d.itens[S.swapIdx]){ d.itens[S.swapIdx] = {...d.itens[S.swapIdx], ex:id, nome:exNome(id), ...sugestaoSeries(id)}; S.swapIdx = null; }
-    else d.itens.push({ex:id, nome:exNome(id), prescr:'', ...sugestaoSeries(id), uni:false, bloco: semPrep(id) ? 'prep' : (S.novoBloco || 'main')});
+    else d.itens.push({ex:id, nome:exNome(id), prescr:'', ...sugestaoSeries(id), uni:false, bloco: MOB_IDS.has(id) ? 'prep' : (S.novoBloco || 'main')});
     S.novoBloco = null;
     S.pickQ = ''; S.pickG = 'Todos'; go('coach'); S.restoreY = null; { const y = S.retY || 0; S.retY = null; S.restoreY = y; render(); } return;
   }
