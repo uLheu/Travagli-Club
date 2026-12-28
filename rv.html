@@ -2879,7 +2879,7 @@ async function gerarPdfDieta(D, nomeAluno, nomeLivre){
       caixas.forEach(([n, v, cor], k) => { const x = M + k*(cw + 10); c.fillStyle = '#fff'; c.strokeStyle = '#ece3d4'; c.lineWidth = 1; rr(c, x, 134, cw, 50, 10); c.fill(); c.stroke();
         fnt(c, 800, 16); c.fillStyle = cor; c.textAlign = 'center'; c.fillText(v, x + cw/2, 158); fnt(c, 600, 8.5); c.fillStyle = CI; c.fillText(n.toUpperCase(), x + cw/2, 174); c.textAlign = 'left'; });
     } else {
-      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46); c.fillStyle = '#b8935a'; c.fillRect(0, 46, PW, 2.5);
+      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46); { const s = c.createLinearGradient(0, 0, PW, 0); s.addColorStop(0, '#f3d38a'); s.addColorStop(.5, '#b8935a'); s.addColorStop(1, '#9a6b2f'); c.fillStyle = s; c.fillRect(0, 46, PW, 3); }
       if (logo){ const lh = 34, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 2, 6, lw, lh); }
       c.textAlign = 'right'; fnt(c, 700, 10.5); c.fillStyle = '#fff'; c.fillText('PLANO ALIMENTAR · '+(nomeAluno || ''), PW - M, 28); c.textAlign = 'left';
     }
@@ -2986,10 +2986,16 @@ function cxSegs(t){ // mesmos pedaços do gráfico do treino: [{d (s), z, rec}]
 }
 // enfeite do cabeçalho dos PDFs: faixa de destaque e formas suaves
 function pdfDeco(c, PW){
-  c.save(); c.beginPath(); c.rect(0, 0, PW, 118); c.clip(); c.globalAlpha = .07; c.fillStyle = '#ecd3a3';
-  c.beginPath(); c.arc(PW - 60, -10, 95, 0, 7); c.fill(); c.beginPath(); c.arc(PW - 190, 140, 70, 0, 7); c.fill();
-  c.globalAlpha = .05; c.beginPath(); c.moveTo(PW*0.42, 118); c.lineTo(PW*0.58, 0); c.lineTo(PW*0.66, 0); c.lineTo(PW*0.5, 118); c.closePath(); c.fill();
-  c.restore(); c.fillStyle = '#b8935a'; c.fillRect(0, 118, PW, 4);
+  c.save(); c.beginPath(); c.rect(0, 0, PW, 118); c.clip();
+  c.strokeStyle = 'rgba(243,211,138,.08)'; c.lineWidth = .6;
+  for (let x = PW*0.38; x < PW; x += 16){ c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 118); c.stroke(); }
+  for (let y = 6; y < 118; y += 16){ c.beginPath(); c.moveTo(PW*0.38, y); c.lineTo(PW, y); c.stroke(); }
+  const g = c.createLinearGradient(PW*0.45, 0, PW, 0); g.addColorStop(0, 'rgba(154,107,47,0)'); g.addColorStop(1, 'rgba(154,107,47,.38)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(PW*0.55, 0); c.lineTo(PW, 0); c.lineTo(PW, 118); c.lineTo(PW*0.42, 118); c.closePath(); c.fill();
+  c.globalAlpha = .10; c.fillStyle = '#f3d38a'; c.beginPath(); c.arc(PW - 50, -20, 100, 0, 7); c.fill();
+  c.restore();
+  const s = c.createLinearGradient(0, 0, PW, 0); s.addColorStop(0, '#f3d38a'); s.addColorStop(.5, '#b8935a'); s.addColorStop(1, '#9a6b2f');
+  c.fillStyle = s; c.fillRect(0, 118, PW, 4);
 }
 // monta as páginas do PDF (cabeçalho com a logo, rodapé e quebra de página) a partir de blocos {h, draw, cab}
 function pdfPaginas(blocos, {titulo, nomeAluno, sub, arquivo, logo, PW, PH, K, M, LW, TX, CI, fnt}){
@@ -3010,7 +3016,7 @@ function pdfPaginas(blocos, {titulo, nomeAluno, sub, arquivo, logo, PW, PH, K, M
       fnt(c, 600, 13); c.fillStyle = '#ecd3a3'; c.fillText(nomeAluno || '', PW - M, 72);
       fnt(c, 500, 9); c.fillStyle = '#c9bba5'; c.fillText(sub+' · gerado em '+fmtDate(today()), PW - M, 90); c.textAlign = 'left';
     } else {
-      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46); c.fillStyle = '#b8935a'; c.fillRect(0, 46, PW, 2.5);
+      c.fillStyle = '#14110d'; c.fillRect(0, 0, PW, 46); { const s = c.createLinearGradient(0, 0, PW, 0); s.addColorStop(0, '#f3d38a'); s.addColorStop(.5, '#b8935a'); s.addColorStop(1, '#9a6b2f'); c.fillStyle = s; c.fillRect(0, 46, PW, 3); }
       if (logo){ const lh = 34, lw = logo.width * lh / logo.height; c.drawImage(logo, M - 2, 6, lw, lh); }
       c.textAlign = 'right'; fnt(c, 700, 10.5); c.fillStyle = '#fff'; c.fillText(titulo+(nomeAluno ? ' · '+nomeAluno : ''), PW - M, 28); c.textAlign = 'left';
     }
@@ -3083,85 +3089,104 @@ async function gerarPdfMusc(lista, nomeAluno){
   toast('Gerando o PDF…');
   try { await document.fonts.ready; } catch(e){}
   let logo = null; try { logo = await loadImg('img/rv1.png'); } catch(e){}
-  const PW = 595.28, PH = 841.89, K = 2.6, M = 34, AZ = '#b8935a', AZC = '#ecd3a3', AZE = '#2a2116', TX = '#1f1a14', CI = '#857a6c', LW = PW - 2*M;
-  const LINHA = '#ece3d4', FUNDO = '#faf6ef', FF = 'Inter, "Helvetica Neue", Arial, sans-serif';
+  const PW = 595.28, PH = 841.89, K = 2.6, M = 30, LW = PW - 2*M;
+  // paleta "tech": neon ciano → azul elétrico → índigo
+  const NEON = '#f3d38a', ELET = '#b8935a', IND = '#9a6b2f', ESC = '#14110d', ESC2 = '#3a2e1d', AZE = '#2a2116', TX = '#1f1a14', CI = '#857a6c';
+  const FF = 'Inter, "Helvetica Neue", Arial, sans-serif';
   const meio = document.createElement('canvas').getContext('2d');
   const fnt = (c, peso, tam) => { c.font = peso+' '+tam+'px '+FF; };
   const quebra = (txt, peso, tam, larg) => { fnt(meio, peso, tam); const out = []; let lin = '';
     for (const p of String(txt || '').split(/\s+/)){ const t = lin ? lin+' '+p : p; if (meio.measureText(t).width > larg && lin){ out.push(lin); lin = p; } else lin = t; } if (lin) out.push(lin); return out.length ? out : ['']; };
-  // colunas
-  const X = {n:M + 10, ex:M + 36, ser:M + 292, rep:M + 340, des:M + 392, car:M + 432};
-  const BOX = 4, BW = (LW - (X.car - M) - 10 - (BOX - 1)*4) / BOX, WEX = X.ser - X.ex - 10;
+  const grad = (c, x0, y0, x1, y1, cores) => { const g = c.createLinearGradient(x0, y0, x1, y1); cores.forEach((k, i) => g.addColorStop(i / (cores.length - 1), k)); return g; };
+  const pill = (c, x, y, w, h, fill, txt, cor, peso, tam) => { c.fillStyle = fill; rr(c, x, y, w, h, h/2); c.fill(); fnt(c, peso || 800, tam || 10); c.fillStyle = cor; c.textAlign = 'center'; c.fillText(txt, x + w/2, y + h/2 + (tam || 10)*.36); c.textAlign = 'left'; };
+  const X = {n:M + 8, ex:M + 36, ser:M + 286, rep:M + 330, des:M + 386, car:M + 428};
+  const BOX = 4, BW = (LW - (X.car - M) - 8 - (BOX - 1)*4) / BOX, WEX = X.ser - X.ex - 10;
   const blocos = [];
   for (const t of trs){
     const its = treinoItens(t.itens), ord = [...its.filter(i => i.bloco === 'prep'), ...its.filter(i => i.bloco !== 'prep')];
-    const nPrinc = ord.filter(i => i.bloco !== 'prep').length;
-    const seriesTot = ord.reduce((a, i) => a + (+i.sr || 0), 0);
-    // cabeçalho do treino
-    blocos.push({h:84, cab:true, draw:(c, y) => {
-      const g = c.createLinearGradient(M, 0, M + LW, 0); g.addColorStop(0, '#14110d'); g.addColorStop(1, '#3a2e1d');
-      c.fillStyle = g; rr(c, M, y, LW, 48, 12); c.fill();
-      c.fillStyle = AZ; c.beginPath(); c.arc(M + 26, y + 24, 15, 0, 7); c.fill();
-      fnt(c, 800, 15); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t.letra || '•', M + 26, y + 29.5); c.textAlign = 'left';
-      fnt(c, 800, 14); c.fillStyle = '#fff'; c.fillText(quebra(String(t.nome || 'Treino'), 800, 14, LW - 220)[0], M + 50, y + 22);
-      fnt(c, 600, 9); c.fillStyle = AZC; c.fillText(nPrinc+(nPrinc === 1 ? ' exercício' : ' exercícios')+'  ·  '+seriesTot+' séries válidas', M + 50, y + 36);
-      // datas para marcar
-      c.textAlign = 'right'; fnt(c, 700, 7.5); c.fillStyle = '#c9bba5'; c.fillText('DATAS', M + LW - 12, y + 15); c.textAlign = 'left';
-      for (let k = 0; k < 4; k++){ const bx = M + LW - 12 - (4 - k)*38 + 4; c.strokeStyle = '#c9bba5'; c.lineWidth = .8; rr(c, bx, y + 21, 32, 17, 4); c.stroke(); }
-      // cabeçalho da tabela (junto, para não ficar sozinho no fim da página)
-      y += 62;
-      fnt(c, 700, 7.5); c.fillStyle = CI;
-      c.fillText('EXERCÍCIO', X.ex, y + 12); c.textAlign = 'center';
-      c.fillText('SÉRIES', X.ser + 20, y + 12); c.fillText('REPS', X.rep + 22, y + 12); c.fillText('DESC.', X.des + 18, y + 12);
-      c.textAlign = 'left'; c.fillText('CARGA (kg) · SEM. 1 a 4', X.car + 2, y + 12);
-      c.strokeStyle = LINHA; c.lineWidth = 1; c.beginPath(); c.moveTo(M, y + 18); c.lineTo(M + LW, y + 18); c.stroke();
+    const nPrinc = ord.filter(i => i.bloco !== 'prep').length, seriesTot = ord.reduce((a, i) => a + (+i.sr || 0), 0);
+    // cabeçalho do treino + cabeçalho da tabela (juntos)
+    blocos.push({h:96, cab:true, draw:(c, y) => {
+      c.save(); rr(c, M, y, LW, 58, 14); c.clip();
+      c.fillStyle = grad(c, M, 0, M + LW, 0, [ESC, ESC2]); c.fillRect(M, y, LW, 58);
+      c.strokeStyle = 'rgba(243,211,138,.10)'; c.lineWidth = .6;
+      for (let gx = M + 120; gx < M + LW; gx += 14){ c.beginPath(); c.moveTo(gx, y); c.lineTo(gx, y + 58); c.stroke(); }
+      for (let gy = y + 8; gy < y + 58; gy += 14){ c.beginPath(); c.moveTo(M + 120, gy); c.lineTo(M + LW, gy); c.stroke(); }
+      c.fillStyle = grad(c, M + LW - 220, 0, M + LW, 0, ['rgba(154,107,47,0)', 'rgba(154,107,47,.35)']); c.beginPath(); c.moveTo(M + LW - 170, y); c.lineTo(M + LW, y); c.lineTo(M + LW, y + 58); c.lineTo(M + LW - 230, y + 58); c.closePath(); c.fill();
+      c.fillStyle = grad(c, M, 0, M + LW, 0, [NEON, ELET, IND]); c.fillRect(M, y + 55, LW, 3);
+      c.restore();
+      // letra com brilho
+      c.save(); c.shadowColor = NEON; c.shadowBlur = 14; c.fillStyle = grad(c, M + 12, y + 10, M + 48, y + 46, [NEON, IND]); c.beginPath(); c.arc(M + 30, y + 28, 17, 0, 7); c.fill(); c.restore();
+      fnt(c, 900, 17); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(t.letra || '•', M + 30, y + 34); c.textAlign = 'left';
+      fnt(c, 900, 16); c.fillStyle = '#fff'; c.fillText(quebra(String(t.nome || 'Treino').toUpperCase(), 900, 16, LW - 250)[0], M + 56, y + 25);
+      fnt(c, 800, 7.5); const s1 = nPrinc+' EXERCÍCIOS', s2 = seriesTot+' SÉRIES VÁLIDAS'; const w1 = meio.measureText(s1).width, w2 = meio.measureText(s2).width;
+      fnt(meio, 800, 7.5); const ww1 = meio.measureText(s1).width + 14, ww2 = meio.measureText(s2).width + 14;
+      c.strokeStyle = NEON; c.lineWidth = .9; rr(c, M + 56, y + 33, ww1, 13, 6.5); c.stroke(); fnt(c, 800, 7.5); c.fillStyle = NEON; c.fillText(s1, M + 63, y + 42.3);
+      c.strokeStyle = '#ecd3a3'; rr(c, M + 62 + ww1, y + 33, ww2, 13, 6.5); c.stroke(); c.fillStyle = '#ecd3a3'; c.fillText(s2, M + 69 + ww1, y + 42.3);
+      c.textAlign = 'right'; fnt(c, 800, 7); c.fillStyle = '#c9bba5'; c.fillText('DATAS DOS TREINOS', M + LW - 12, y + 15); c.textAlign = 'left';
+      for (let k = 0; k < 4; k++){ const bx = M + LW - 12 - (4 - k)*38 + 4; c.fillStyle = 'rgba(255,255,255,.06)'; c.strokeStyle = 'rgba(243,211,138,.55)'; c.lineWidth = .8; rr(c, bx, y + 22, 32, 20, 5); c.fill(); c.stroke(); }
+      // cabeçalho da tabela
+      const ty = y + 66;
+      c.fillStyle = AZE; rr(c, M, ty, LW, 22, 8); c.fill();
+      fnt(c, 800, 7.5); c.fillStyle = '#e3d9c8'; c.fillText('#', X.n + 3, ty + 14); c.fillText('EXERCÍCIO', X.ex, ty + 14); c.textAlign = 'center';
+      c.fillStyle = NEON; c.fillText('SÉRIES', X.ser + 20, ty + 14); c.fillStyle = '#e8c88f'; c.fillText('REPS', X.rep + 24, ty + 14); c.fillStyle = '#e3d9c8'; c.fillText('DESC.', X.des + 18, ty + 14);
+      c.textAlign = 'left'; c.fillStyle = '#ecd3a3'; c.fillText('CARGA (kg) · SEM. 1 → 4', X.car + 2, ty + 14);
     }});
     let num = 0, secAtual = null;
     ord.forEach((it, idx) => {
       const sec = it.bloco === 'prep' ? 'prep' : 'main';
-      if (sec !== secAtual){ secAtual = sec; if (sec === 'prep' || ord.some(i => i.bloco === 'prep'))
-        blocos.push({h:20, draw:(c, y) => { fnt(c, 800, 8); c.fillStyle = AZ; c.fillText(sec === 'prep' ? 'PREPARAÇÃO' : 'PARTE PRINCIPAL', M + 4, y + 13); }}); }
+      if (sec !== secAtual){ secAtual = sec; if (ord.some(i => i.bloco === 'prep'))
+        blocos.push({h:20, cab:true, draw:(c, y) => { c.fillStyle = grad(c, M, 0, M + 120, 0, [NEON, IND]); rr(c, M + 2, y + 8, 3, 10, 1.5); c.fill(); fnt(c, 900, 8); c.fillStyle = TX; c.fillText(sec === 'prep' ? 'PREPARAÇÃO' : 'PARTE PRINCIPAL', M + 10, y + 16.5); }}); }
       const g = setNome(ord, idx), iniG = g && !(idx > 0 && ord[idx-1].bi), fimG = g && !it.bi;
-      if (iniG) blocos.push({h:20, cab:true, draw:(c, y) => {
-        c.fillStyle = 'rgba(212,179,127,.10)'; rr(c, M, y + 4, LW, 20, 8); c.fill(); c.fillStyle = AZ; rr(c, M, y + 4, 4, 20, 2); c.fill();
-        fnt(c, 800, 8.5); const tag = g.toUpperCase(); const tw = c.measureText(tag).width + 14; c.fillStyle = AZ; rr(c, M + 12, y + 7.5, tw, 13, 6.5); c.fill();
-        c.fillStyle = '#fff'; c.fillText(tag, M + 19, y + 17); fnt(c, 600, 8); c.fillStyle = TX; c.fillText('faça um seguido do outro, sem descanso · descanse só no final', M + 20 + tw, y + 17);
+      if (iniG) blocos.push({h:24, cab:true, draw:(c, y) => {
+        c.fillStyle = 'rgba(154,107,47,.08)'; rr(c, M, y + 4, LW, 24, 9); c.fill();
+        c.fillStyle = grad(c, 0, y + 4, 0, y + 28, [NEON, IND]); rr(c, M, y + 4, 4, 24, 2); c.fill();
+        fnt(c, 900, 8.5); const tag = '⚡ '+g.toUpperCase(); const tw = meio.measureText(tag).width; fnt(meio, 900, 8.5); const tw2 = meio.measureText(tag).width + 16;
+        c.save(); c.shadowColor = 'rgba(154,107,47,.45)'; c.shadowBlur = 6; c.fillStyle = grad(c, M + 12, 0, M + 12 + tw2, 0, [NEON, IND]); rr(c, M + 12, y + 8.5, tw2, 15, 7.5); c.fill(); c.restore();
+        fnt(c, 900, 8.5); c.fillStyle = '#fff'; c.fillText(tag, M + 20, y + 19.3);
+        fnt(c, 600, 8.2); c.fillStyle = TX; c.fillText('um seguido do outro, sem descanso · descanse só no final', M + 20 + tw2, y + 19.3);
       }});
       num++;
       const nome = exNome(it.ex) !== it.ex ? exNome(it.ex) : (it.nome || it.ex);
       const det = [it.uni ? 'unilateral, reps por lado' : (MOB_LADO.has(it.ex) ? 'cada lado' : ''), prepTxt(it) ? 'antes: '+prepTxt(it) : '', it.prescr].filter(Boolean).join(' · ');
-      const ln = quebra(nome, 700, 10, WEX), ld = det ? quebra(det, 500, 8, WEX) : [];
-      const h = Math.max(30, 10 + ln.length*12.5 + ld.length*10.5 + 8) + (fimG ? 6 : 0);
+      const ln = quebra(nome, 800, 10, WEX), ld = det ? quebra(det, 500, 8, WEX) : [];
+      const h = Math.max(32, 11 + ln.length*12.5 + ld.length*10.5 + 8) + (fimG ? 6 : 0);
       const n0 = num, emG = !!g;
       blocos.push({h, draw:(c, y) => {
         const hh = h - (fimG ? 6 : 0);
-        if (emG){ c.fillStyle = 'rgba(212,179,127,.10)'; c.fillRect(M, y, LW, hh); c.fillStyle = AZ; c.fillRect(M, y, 4, hh);
-          if (fimG){ c.fillStyle = 'rgba(212,179,127,.10)'; rr(c, M, y + hh - 8, LW, 8, 4); c.fill(); } }
-        else if (n0 % 2 === 0){ c.fillStyle = FUNDO; rr(c, M, y + 1, LW, hh - 2, 8); c.fill(); }
-        c.fillStyle = emG ? AZ : AZE; c.beginPath(); c.arc(X.n + 6, y + 15, 9, 0, 7); c.fill();
-        fnt(c, 800, 9); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(String(n0), X.n + 6, y + 18.3); c.textAlign = 'left';
-        let yy = y + 15; fnt(c, 700, 10); c.fillStyle = TX; ln.forEach(s2 => { c.fillText(s2, X.ex, yy); yy += 12.5; });
+        if (emG){ c.fillStyle = 'rgba(154,107,47,.08)'; c.fillRect(M, y, LW, hh); c.fillStyle = grad(c, 0, y, 0, y + hh, [NEON, IND]); c.fillRect(M, y, 4, hh);
+          if (fimG){ c.fillStyle = 'rgba(154,107,47,.08)'; rr(c, M, y + hh - 8, LW, 8, 4); c.fill(); } }
+        else { c.fillStyle = n0 % 2 ? '#fff' : '#faf6ef'; rr(c, M, y + 1, LW, hh - 2, 9); c.fill(); }
+        c.strokeStyle = 'rgba(184,147,90,.16)'; c.lineWidth = .6; c.beginPath(); c.moveTo(X.ex, y + hh - .5); c.lineTo(M + LW - 6, y + hh - .5); c.stroke();
+        c.save(); c.shadowColor = 'rgba(243,211,138,.5)'; c.shadowBlur = 5; c.fillStyle = emG ? grad(c, X.n - 4, y + 5, X.n + 18, y + 27, [NEON, IND]) : grad(c, X.n - 4, y + 5, X.n + 18, y + 27, [ELET, AZE]); c.beginPath(); c.arc(X.n + 7, y + 16, 9.5, 0, 7); c.fill(); c.restore();
+        fnt(c, 900, 9); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(String(n0), X.n + 7, y + 19.3); c.textAlign = 'left';
+        let yy = y + 16; fnt(c, 800, 10); c.fillStyle = TX; ln.forEach(s2 => { c.fillText(s2, X.ex, yy); yy += 12.5; });
         fnt(c, 500, 8); c.fillStyle = CI; ld.forEach(s2 => { c.fillText(s2, X.ex, yy - 1.5); yy += 10.5; });
-        c.textAlign = 'center'; fnt(c, 800, 12); c.fillStyle = TX; c.fillText(it.sr ? String(it.sr) : '–', X.ser + 20, y + 18);
-        fnt(c, 700, 10); c.fillText(repsTxt(it) ? repsTxt(it)+(it.tempo ? ' s' : '') : '–', X.rep + 22, y + 18);
-        fnt(c, 600, 9); c.fillStyle = CI; c.fillText(it.desc || '–', X.des + 18, y + 18); c.textAlign = 'left';
-        for (let k = 0; k < BOX; k++){ const bx = X.car + k*(BW + 4); c.fillStyle = '#fff'; c.strokeStyle = '#c9bba5'; c.lineWidth = .7; rr(c, bx, y + 6, BW, 17, 4); c.fill(); c.stroke(); }
+        pill(c, X.ser + 6, y + 8, 28, 17, 'rgba(243,211,138,.16)', it.sr ? String(it.sr) : '–', '#7a5c2e', 900, 11);
+        pill(c, X.rep, y + 8, 48, 17, 'rgba(154,107,47,.14)', repsTxt(it) ? repsTxt(it)+(it.tempo ? ' s' : '') : '–', '#7a5426', 800, 9.5);
+        pill(c, X.des, y + 8, 36, 17, '#f4efe7', it.desc || '–', CI, 700, 8.5);
+        for (let k = 0; k < BOX; k++){ const bx = X.car + k*(BW + 4); c.fillStyle = '#fff'; c.strokeStyle = '#e3d9c8'; c.lineWidth = .7; rr(c, bx, y + 7, BW, 19, 5); c.fill(); c.stroke();
+          c.fillStyle = k % 2 ? IND : NEON; rr(c, bx + 4, y + 7, BW - 8, 2, 1); c.fill(); }
       }});
     });
-    if (String(t.obs || '').trim()){ const lo = []; for (const p of String(t.obs).trim().split('\n')) lo.push(...quebra(p, 500, 9, LW - 40));
-      const h = 26 + lo.length*12 + 12;
-      blocos.push({h, draw:(c, y) => { c.fillStyle = '#fff7e6'; rr(c, M, y + 6, LW, h - 12, 10); c.fill(); c.fillStyle = '#f59e0b'; rr(c, M, y + 6, 4, h - 12, 2); c.fill();
-        fnt(c, 800, 9); c.fillStyle = TX; c.fillText('OBSERVAÇÕES', M + 16, y + 22); fnt(c, 500, 9); c.fillStyle = '#4a4034'; lo.forEach((s2, i) => c.fillText(s2, M + 16, y + 36 + i*12)); }}); }
-    blocos.push({h:18, draw:() => {}});
+    if (String(t.obs || '').trim()){ const lo = []; for (const p of String(t.obs).trim().split('\n')) lo.push(...quebra(p, 500, 9, LW - 44));
+      const h = 30 + lo.length*12 + 14;
+      blocos.push({h, draw:(c, y) => { c.fillStyle = '#fff7e6'; rr(c, M, y + 8, LW, h - 14, 11); c.fill(); c.fillStyle = grad(c, 0, y + 8, 0, y + h - 6, ['#ffb020', '#ff6a3d']); rr(c, M, y + 8, 4, h - 14, 2); c.fill();
+        fnt(c, 900, 8.5); c.fillStyle = '#c2410c'; c.fillText('💬 OBSERVAÇÕES', M + 16, y + 25); fnt(c, 500, 9); c.fillStyle = '#4a4034'; lo.forEach((s2, i) => c.fillText(s2, M + 16, y + 40 + i*12)); }}); }
+    blocos.push({h:20, draw:() => {}});
   }
   // como ler
-  const guia = [['Séries', 'número de séries válidas (pesadas, perto da falha).'], ['Antes', 'aquecimento (leve, ~10 reps) e aproximação (carga perto da de trabalho, poucas reps).'],
-    ['Reps', 'faixa de repetições. Chegou no máximo em todas as séries? Suba a carga na próxima vez.'], ['Desc.', 'descanso entre as séries.'], ['Bi-set / tri-set', 'exercícios em sequência, sem descanso entre eles; descanse só no fim.']];
-  const lg = guia.map(([k, v]) => quebra(v, 500, 9, LW - 130));
-  const hg = 40 + lg.reduce((a, l) => a + l.length*12 + 4, 0) + 8;
-  blocos.push({h:hg, draw:(c, y) => { c.fillStyle = FUNDO; rr(c, M, y, LW, hg - 8, 12); c.fill(); c.fillStyle = AZ; rr(c, M, y, 4, hg - 8, 2); c.fill();
-    fnt(c, 800, 11); c.fillStyle = TX; c.fillText('Como ler a sua ficha', M + 16, y + 22);
-    let yy = y + 40; guia.forEach(([k], i) => { fnt(c, 800, 9); c.fillStyle = AZ; c.fillText(k, M + 16, yy); fnt(c, 500, 9); c.fillStyle = '#4a4034'; lg[i].forEach((s2, j) => c.fillText(s2, M + 112, yy + j*12)); yy += lg[i].length*12 + 4; });
+  const guia = [['SÉRIES', 'número de séries válidas (pesadas, perto da falha).', NEON], ['ANTES', 'aquecimento (leve, ~10 reps) e aproximação (carga perto da de trabalho, poucas reps).', ELET],
+    ['REPS', 'faixa de repetições. Chegou no máximo em todas as séries? Suba a carga na próxima vez.', IND], ['DESC.', 'descanso entre as séries.', '#857a6c'], ['BI / TRI-SET', 'exercícios em sequência, sem descanso entre eles; descanse só no fim.', IND]];
+  const lg = guia.map(([, v]) => quebra(v, 500, 9, LW - 140));
+  const hg = 46 + lg.reduce((a, l) => a + l.length*12 + 6, 0) + 8;
+  blocos.push({h:hg, cab:false, draw:(c, y) => {
+    c.save(); rr(c, M, y, LW, hg - 8, 14); c.clip(); c.fillStyle = grad(c, M, 0, M + LW, 0, [ESC, ESC2]); c.fillRect(M, y, LW, hg - 8);
+    c.strokeStyle = 'rgba(243,211,138,.08)'; c.lineWidth = .6; for (let gx = M; gx < M + LW; gx += 14){ c.beginPath(); c.moveTo(gx, y); c.lineTo(gx, y + hg); c.stroke(); }
+    c.fillStyle = grad(c, M, 0, M + LW, 0, [NEON, ELET, IND]); c.fillRect(M, y, LW, 3); c.restore();
+    fnt(c, 900, 11.5); c.fillStyle = '#fff'; c.fillText('COMO LER A SUA FICHA', M + 16, y + 26);
+    let yy = y + 46; guia.forEach(([k, , cor], i) => { fnt(meio, 900, 7.5); const w = meio.measureText(k).width + 14; c.fillStyle = cor; rr(c, M + 16, yy - 9.5, w, 13, 6.5); c.fill(); fnt(c, 900, 7.5); c.fillStyle = '#fff'; c.fillText(k, M + 23, yy);
+      fnt(c, 500, 9); c.fillStyle = '#efe3cf'; lg[i].forEach((s2, j) => c.fillText(s2, M + 118, yy + j*12)); yy += lg[i].length*12 + 6; });
   }});
   pdfPaginas(blocos, {titulo:'TREINO DE MUSCULAÇÃO', nomeAluno, sub:trs.length+(trs.length === 1 ? ' treino' : ' treinos'), arquivo:'Treino de musculação - '+(nomeAluno || 'RV Club')+'.pdf', logo, PW, PH, K, M, LW, TX, CI, fnt});
 }

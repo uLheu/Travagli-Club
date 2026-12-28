@@ -77,6 +77,9 @@ CORES = [
     ('#cfd6e0', '#e3d9c8'), ('#e1f0fb', '#f7efe1'), ('#f3f8fc', '#faf6ef'), ('#f7fafc', '#fbf8f2'), ('#fafbfc', '#fcfaf6'),
     ('#f1f4f7', '#f4efe7'), ('#dce6ef', '#ece3d4'), ('#e3eaf1', '#eee6d8'), ('#14202e', '#1f1a14'), ('#6b7785', '#857a6c'),
     ('#3a4654', '#4a4034'),
+    # PDFs "tech": neon e índigo → dourado claro e bronze
+    ('rgba(0,212,255,', 'rgba(243,211,138,'), ('rgba(91,91,247,', 'rgba(154,107,47,'), ('rgba(21,147,208,', 'rgba(184,147,90,'),
+    ('#00d4ff', '#f3d38a'), ('#5b5bf7', '#9a6b2f'), ('#a5a5ff', '#e8c88f'), ('#3c3cc9', '#7a5426'),
 ]
 for a, b in CORES:
     s = s.replace(a, b).replace(a.upper(), b)
