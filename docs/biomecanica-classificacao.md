@@ -51,7 +51,7 @@ Na prática, a pergunta é: *quantas articulações se movem de forma relevante 
 
 - **Mobilidade** (tornozelo, quadril, torácica, ombro, gato e vaca, McKenzie, superman, bird dog, dead bug, alongamentos): uniarticulares. São feitas em 3 séries, de 8 a 12. Para os exercícios que são feitos por tempo, o ideal é trocar a repetição por segundos; isso ainda não existe no app.
 - **Uniarticulares novos:** mesa, cadeira flexora e extensora unilaterais, panturrilha no leg press, abdução e coice com elástico, coice na máquina, encolhimento com barra, elevações lateral (máquina) e frontal (cabo), crucifixos inversos, rosca unilateral no cabo e na barra W, tríceps coice com halter.
-- **Multiarticulares novos:** agachamento sissy, leg press unilateral, avanços e passadas, step-up, good morning, romeno unilateral, flexão nórdica, hip thrust na máquina e unilateral, ponte unilateral, agachamento sumô com halter, desenvolvimento Arnold e unilateral, supino unilateral no cabo, pallof press, wood chop, hollow hold.
+- **Multiarticulares novos:** agachamento sissy, leg press unilateral, avanços e passadas, step-up, good morning, romeno unilateral, flexão nórdica, hip thrust na máquina e unilateral, ponte unilateral, agachamento sumô com halter, desenvolvimento Arnold e unilateral, supino unilateral no cabo, pallof press, wood chop, hollow hold, landmine press (ombro + cotovelo, barra presa no canto).
 
 ## Como conferir um exercício novo
 
