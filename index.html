@@ -85,19 +85,22 @@
   .aula-top{display:flex;align-items:center;gap:10px}
   .aula-top .nm{flex:1;min-width:0;font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .aula-x{background:none;border:0;color:var(--tx);font-size:28px;line-height:1;padding:4px 8px}
-  .aula-tr{display:flex;gap:6px;overflow-x:auto;margin:10px 0 6px;padding-bottom:2px}
-  .aula-tr button{flex:none;border:1.5px solid var(--line);background:var(--card);color:var(--tx);border-radius:20px;padding:7px 14px;font:600 14px system-ui,sans-serif}
-  .aula-tr button.on{border-color:var(--acc);background:rgba(31,159,227,.16);color:var(--acc2)}
+  .aula-trw{margin:10px 0 4px}
+  .aula-tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(40px,1fr));gap:6px}
+  .aula-tr button{height:40px;border:1.5px solid var(--line);background:var(--card);color:var(--tx);border-radius:11px;font:800 17px system-ui,sans-serif;padding:0}
+  .aula-tr button.on{border-color:var(--acc);background:var(--acc);color:#fff}
+  .aula-trn{margin-top:7px;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .aula-trn b{color:var(--tx)}
   .aula-dots{display:flex;gap:4px;margin:6px 0 10px}
   .aula-dots i{flex:1;height:5px;border-radius:3px;background:var(--line)}
   .aula-dots i.on{background:var(--acc)}
   .aula-dots i.ok{background:rgba(31,159,227,.45)}
   .aula-card{flex:1;overflow:auto;background:var(--card);border-radius:18px;padding:16px}
   .aula-n{font-size:13px;font-weight:700;letter-spacing:1px;color:var(--mut);text-transform:uppercase}
-  .aula-ex{font-family:'Barlow Condensed',system-ui,sans-serif;font-size:34px;font-weight:700;line-height:1.08;margin:4px 0 2px}
-  .aula-pres{font-size:26px;font-weight:800;margin-top:12px}
+  .aula-ex{font-family:'Barlow Condensed',system-ui,sans-serif;font-size:30px;font-weight:700;line-height:1.08;margin:4px 0 2px}
+  .aula-pres{font-size:22px;font-weight:800;margin-top:10px}
   .aula-sub{font-size:16px;color:var(--mut);margin-top:4px;line-height:1.4}
-  .aula-obs{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(245,176,65,.12);color:#f5c26b;font-size:16px;line-height:1.4}
+  .aula-obs{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(245,176,65,.12);color:#f5c26b;font-size:14.5px;line-height:1.4}
   .aula-h{margin:18px 0 6px;font-size:13px;font-weight:700;letter-spacing:1px;color:var(--mut);text-transform:uppercase}
   .aula-sets{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
   .aula-sets div{background:var(--bg);border-radius:12px;padding:8px 6px;text-align:center}
@@ -105,8 +108,11 @@
   .aula-sets span{font-size:13px;color:var(--mut)}
   .aula-best{margin-top:10px;font-size:16px}
   .aula-best b{color:var(--acc2);font-size:20px}
-  .aula-nav{display:flex;gap:10px;margin-top:12px}
-  .aula-nav button{flex:1;padding:16px 10px;border-radius:14px;font:800 18px system-ui,sans-serif;border:0}
+  .aula-nav{display:flex;gap:8px;margin-top:10px}
+  .aula-nav button{flex:1;padding:12px 8px;border-radius:12px;font:700 15px system-ui,sans-serif;border:0}
+  .aula-nav .lst{flex:.8}
+  .aula-nav .prox{flex:1.3}
+  .aula-nav button:disabled{opacity:.4}
   .aula-nav .ant{background:var(--card);color:var(--tx)}
   .aula-nav .prox{background:var(--acc);color:#fff}
   .aula-lista button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--bg);border:0;border-radius:12px;padding:12px;margin-top:6px;color:var(--tx);font:600 16px system-ui,sans-serif}
@@ -4439,7 +4445,7 @@ function modoAula(uid, ti, ei, tid){
   const pedeTela = async () => { try { if (navigator.wakeLock && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch(e){} };
   pedeTela(); const vis = () => { if (document.visibilityState === 'visible') pedeTela(); }; document.addEventListener('visibilitychange', vis);
   const fechar = () => { clearTimeout(A.tm); try { localStorage.removeItem('tc-aula'); } catch(e){} for (const f of A.offs) try { f(); } catch(e){} document.removeEventListener('visibilitychange', vis); try { lock && lock.release(); } catch(e){} box.remove(); };
-  A.offs.push(S.db.collection('treinos/'+uid).onSnapshot(snap => { A.list = comLetra(snap.docs.map(d => ({id:d.id, ...d.data()}))).sort(byNome); desenha(); }, () => { A.list = []; desenha(); }));
+  A.offs.push(S.db.collection('treinos/'+uid).onSnapshot(snap => { const todos = comLetra(snap.docs.map(d => ({id:d.id, ...d.data()}))).sort(byNome), mus = todos.filter(t => isMusc(t) && (!t.liberaEm || t.liberaEm <= today())); A.list = mus.length ? mus : todos; desenha(); }, () => { A.list = []; desenha(); }));
   A.offs.push(S.db.collection('sessoes/'+uid).onSnapshot(snap => { A.sessoes = snap.docs.map(d => ({id:d.id, ...d.data()})).sort((a,b) => (b.ts||0) - (a.ts||0)); desenha(); }, () => { A.sessoes = []; desenha(); }));
   // última vez e maior carga do aluno neste exercício
   const historico = ex => {
@@ -4469,7 +4475,12 @@ function modoAula(uid, ti, ei, tid){
     const t = A.list[A.ti], itens = treinoItens(t.itens || []);
     A.ei = Math.max(0, Math.min(A.ei, itens.length - 1));
     A.tid = t.id; lembra();
-    const tabs = el('div',{class:'aula-tr'}, ...A.list.map((x, k) => el('button',{class:k === A.ti ? 'on' : '', text:rotuloT(x), onclick:() => { A.ti = k; A.tid = x.id; A.ei = 0; A.lista = false; desenha(); }})));
+    // treinos lado a lado só com a letra (cabe tudo na tela, sem arrastar); o nome do escolhido aparece embaixo
+    const letraT = (x, k) => (isMusc(x) && x.letra) ? x.letra : (isMusc(x) ? String.fromCharCode(65 + k) : String(k + 1));
+    const nomeT = x => isMusc(x) ? String(x.nome || 'Treino').replace(/^\([A-Z]\)\s*/, '') : rotuloT(x);
+    const tabs = el('div',{class:'aula-trw'},
+      el('div',{class:'aula-tr'}, ...A.list.map((x, k) => el('button',{class:k === A.ti ? 'on' : '', 'aria-label':rotuloT(x), onclick:() => { A.ti = k; A.tid = x.id; A.ei = 0; A.lista = false; desenha(); }}, letraT(x, k)))),
+      el('div',{class:'aula-trn'}, el('b',{text:'Treino '+letraT(t, A.ti)}), ' · '+nomeT(t)));
     if (!itens.length){ box.replaceChildren(top, tabs, el('div',{class:'aula-card'}, el('div',{class:'aula-sub', text:t.obs || 'Esse treino não tem exercícios.'}))); return; }
     const dots = el('div',{class:'aula-dots'}, ...itens.map((_, k) => el('i',{class:k === A.ei ? 'on' : (k < A.ei ? 'ok' : '')})));
     let card;
@@ -4492,9 +4503,9 @@ function modoAula(uid, ti, ei, tid){
         (A.ei === 0 && t.obs) ? el('div',{class:'aula-obs', style:'margin-top:16px', text:'Obs. do treino: '+t.obs}) : null);
     }
     const nav = el('div',{class:'aula-nav'},
-      el('button',{class:'ant', text:A.lista ? '‹ Voltar' : '☰ Lista', onclick:() => { A.lista = !A.lista; desenha(); }}),
-      el('button',{class:'ant', text:'◀', style:'flex:.6', disabled:A.ei === 0 || A.lista ? true : null, onclick:() => { A.ei--; desenha(); }}),
-      el('button',{class:'prox', text:A.ei >= itens.length - 1 ? 'Fim ✓' : 'Próximo ▶', onclick:() => { if (A.lista){ A.lista = false; } else if (A.ei < itens.length - 1) A.ei++; else return fechar(); desenha(); }}));
+      el('button',{class:'ant lst', text:A.lista ? '‹ Voltar' : '☰ Lista', onclick:() => { A.lista = !A.lista; desenha(); }}),
+      el('button',{class:'ant', text:'‹ Anterior', disabled:A.ei === 0 || A.lista ? true : null, onclick:() => { A.ei--; desenha(); }}),
+      el('button',{class:'prox', text:A.lista ? 'Fechar lista' : (A.ei >= itens.length - 1 ? 'Fim ✓' : 'Próximo ›'), onclick:() => { if (A.lista){ A.lista = false; } else if (A.ei < itens.length - 1) A.ei++; else return fechar(); desenha(); }}));
     box.replaceChildren(top, tabs, dots, card, nav);
     card.scrollTop = 0;
   };
