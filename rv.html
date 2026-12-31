@@ -5514,10 +5514,13 @@ function coachView(){
   }}))));
   wrap.append(el('div',{class:'chips', style:'margin-top:12px'}, el('button',{class:'chip', text:'📚 Carregar da biblioteca', onclick:() => { S.libMode = 'load'; go('biblio'); }})));
   if (!d.itens.length) wrap.append(el('div',{class:'mut', style:'padding:14px 0', text:'Adicione os exercícios. No caderno do aluno eles já aparecem escolhidos.'}));
-  comBlocos(wrap, d.itens, (it, idx) => coachBlock(d, it, idx));
-  wrap.append(el('div',{class:'row', style:'gap:8px;margin-top:12px'},
+  // botões de adicionar em cima e embaixo da lista (não precisa descer tudo)
+  const addRow = mt => el('div',{class:'row', style:'gap:8px;margin-top:'+mt},
     el('button',{class:'btn ghost', style:'flex:1', text:'＋ Preparação', onclick:() => { S.novoBloco = 'prep'; S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Mobilidade'; go('logpick'); }}),
-    el('button',{class:'btn ghost', style:'flex:1', text:'＋ Parte principal', onclick:() => { S.novoBloco = 'main'; S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }})));
+    el('button',{class:'btn ghost', style:'flex:1', text:'＋ Parte principal', onclick:() => { S.novoBloco = 'main'; S.retY = window.scrollY; S.pickQ = ''; S.pickG = 'Todos'; go('logpick'); }}));
+  if (d.itens.length) wrap.append(addRow('12px'));
+  comBlocos(wrap, d.itens, (it, idx) => coachBlock(d, it, idx));
+  wrap.append(addRow('12px'));
   if (emPlano) wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:10px', text:'OK, voltar à planilha', onclick:() => { syncBloco(); S.draft = null; S.planBlock = null; go('plan'); }}));
   if (!emPlano) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:10px', text:'Salvar na biblioteca', disabled: !d.itens.length, onclick: async () => {
     const data = {nome:(d.nome || '').trim() || 'Treino sem nome', pasta:(d.pasta || '').trim(), ts:Date.now(), itens:treinoItens(d.itens), ...((d.obs||'').trim() ? {obs:d.obs.trim().slice(0,2000)} : {})};
@@ -6814,8 +6817,10 @@ function sessionView(){
     if (ob) wrap.append(el('div',{class:'card pad', style:'margin-top:10px;border-left:3px solid var(--acc)'}, el('div',{class:'nm', style:'font-size:13px', text:'💬 Observações do treino'}), el('div',{style:'white-space:pre-wrap;line-height:1.5;margin-top:4px;font-size:14px', text:ob}))); }
   if (S.isOwner) wrap.append(el('div',{class:'mut', style:'font-size:12px;margin-top:8px;line-height:1.45', text:'Toque no número da série para mudar o tipo: A aquecimento, P aproximação, D drop-set, F até a falha. Marque ✓ ao terminar cada série.'}));
   if (!d.itens.length) wrap.append(el('div',{class:'mut', style:'padding:14px 0', text:'Adicione os exercícios do treino.'}));
+  const addEx = () => el('button',{class:'btn ghost', style:'width:100%;margin-top:12px', text:'＋ Adicionar exercício', onclick:() => { S.retY = window.scrollY; go('logpick'); }});
+  if (S.isOwner && d.itens.length) wrap.append(addEx());
   comBlocos(wrap, d.itens, (it, idx) => exBlock(d, it, idx));
-  if (S.isOwner) wrap.append(el('button',{class:'btn ghost', style:'width:100%;margin-top:12px', text:'＋ Adicionar exercício', onclick:() => { S.retY = window.scrollY; go('logpick'); }}));
+  if (S.isOwner) wrap.append(addEx());
   wrap.append(el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Salvar treino', disabled: !filled(), onclick: async () => {
     const itens = d.itens.map(i => ({ex:i.ex, nome:exNome(i.ex), ...(i.uni ? {uni:true} : {}), sets:i.sets.filter(s => s.r || s.kg || (s.done && ehPrep(i))).map(s => ({ ...(s.t ? {t:s.t} : {}),
       r: s.r === '' || s.r == null ? null : Number(s.r),
