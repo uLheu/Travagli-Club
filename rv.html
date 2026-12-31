@@ -5482,7 +5482,8 @@ function tipoPreset(nome){
   return null;
 }
 function aplicarPreset(d){
-  if (!d || d.presetFeito || (d.itens || []).some(i => i.bloco === 'prep')) return;
+  // só em treino NOVO e ainda vazio: se o treino já tem exercícios (ou foi salvo) e você tirou as mobilidades, elas não voltam
+  if (!d || d.presetFeito || d.docId || d.lib || (d.itens || []).length) return;
   const t = tipoPreset(d.nome);
   if (!t) return;
   d.presetFeito = true;
