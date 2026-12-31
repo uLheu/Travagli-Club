@@ -5377,6 +5377,7 @@ async function sendPlano(){
     }
     for (const docId of [...P.removed, ...vazios]) await S.db.doc('treinos/'+uid+'/'+docId).delete().catch(()=>{});
   }, 'Planilha enviada ✓');
+  if (ok) await treinoNovo(uid);
   if (ok){ S.plan = null; S.planBlock = null; openFicha(uid); }
 }
 function openCoach(id, cur){
@@ -5539,6 +5540,17 @@ async function copiarParaBiblio(uid, trs){
   if (!trs.length) return;
   await w(async () => { for (const t of trs) await libDoAluno(uid, t.id, t); }, (trs.length === 1 ? 'Treino copiado' : trs.length+' treinos copiados')+' para a biblioteca ✓ (pasta '+nick(uid)+')');
 }
+// treino novo enviado para o aluno: começa hoje e vence em 6 semanas (o card de "treino vencido" zera)
+async function treinoNovo(uid){
+  try {
+    if (!uid || !S.isOwner) return;
+    const f = (S.fichas && S.fichas.get(uid)) || {}, t = today();
+    if (fichaN(f) && fichaN(f).inicio === t) return;
+    const g = {...f, inicio:t, fim:addDays(t, 42), upd:Date.now()};
+    if (f.pag === undefined) g.pag = (fichaN(f) || {}).pag ?? null; // não mexe na mensalidade
+    await S.db.doc('fichas/'+uid).set(g); if (S.fichas) S.fichas.set(uid, g);
+  } catch(e){}
+}
 async function sendTreino(uid, d){
   const itens = treinoItens(d.itens);
   if (!itens.length) return toast('Adicione pelo menos um exercício');
@@ -5547,6 +5559,7 @@ async function sendTreino(uid, d){
     await S.db.doc('treinos/'+uid+'/'+docId).set(t);
     await libDoAluno(uid, docId, t).catch(() => {});
   }, 'Treino enviado ✓');
+  if (ok) await treinoNovo(uid);
   if (ok){ S.draft = null; openFicha(uid); }
 }
 function beginLog(tr){
@@ -5942,6 +5955,7 @@ async function salvarTipo(d, tipo, corpo){
     await S.db.doc('treinos/'+d.uid+'/'+docId).set(t);
     await S.db.doc('biblioteca/al-'+d.uid+'-'+docId).set({...t, pasta:nick(d.uid)}).catch(() => {});
   }, 'Treino enviado ✓');
+  if (ok && S.hx) await treinoNovo(d.uid);
   if (ok){ S.hx = S.cx = null; openFicha(d.uid); }
 }
 function carregarDaBiblio(tipo, aplicar){
