@@ -801,6 +801,7 @@ function montarView(main){
   else if (S.tab === 'area') view = S.isOwner ? alunosView() : areaView(S.me, S.myFicha, S.myAvs);
   else if (S.tab === 'treino') view = (S.isOwner ? alunosView() : treinoView());
   else if (S.tab === 'meutreino') view = treinoView();
+  else if (S.tab === 'tracker') view = trackerView();
   else if (S.tab === 'dieta') view = (S.isOwner ? alunosView() : dietaView());
   else if (S.tab === 'dietaEd') view = dietaEdView();
   else if (S.tab === 'ficha') view = fichaView();
@@ -842,7 +843,7 @@ function restaurarTela(){
   let v; try { v = JSON.parse(sessionStorage.getItem('tc-tela') || 'null'); } catch(e){}
   if (!v || !v.tab || v.tab === 'home') return false;
   if (v.rankCh) S.rankCh = v.rankCh; if (v.feedGroup) S.feedGroup = v.feedGroup;
-  const simples = ['treino','dieta','area','rank','chal','grp','feed','me','logbook'].concat(S.isOwner ? ['biblio','meutreino'] : []);
+  const simples = ['treino','dieta','area','rank','chal','grp','feed','me','logbook','tracker'].concat(S.isOwner ? ['biblio','meutreino'] : []);
   S.restoreY = v.y || 0;
   if (simples.includes(v.tab)){ go(v.tab); return true; }
   if (v.tab === 'user' && v.viewUser){ go('user', v.viewUser); return true; }
@@ -1817,9 +1818,165 @@ function storiesHoje(){
   return el('div',{class:'stories'}, ...ids.slice(0, 20).map(id => el('button',{class:'st', onclick:() => go('user', id)}, el('span',{class:'st-ring'}, avatar(id)), el('small',{text:id === S.me ? 'Você' : nick(id).split(' ')[0]}))));
 }
 const emojiRef = n => { n = semAcento(n); return n.includes('cafe') ? '🍳' : n.includes('almoco') ? '🍚' : n.includes('jantar') ? '🍽️' : n.includes('pre') ? '⚡' : n.includes('pos') ? '🥤' : n.includes('ceia') ? '🌙' : n.includes('lanche') ? '🍌' : '🥗'; };
+// ---------- Tracker do dia (só para o Léo e a Roberta, no RV Club) ----------
+const TRACKER_UIDS = new Set(['cd8a318e-8f65-4811-a5be-28e9a4d91077', '4cb1bca7-11f9-4f07-94cf-4a6bf210b101']);
+const temTracker = () => !!S.me && TRACKER_UIDS.has(S.me);
+const TRK_FUNC = 'https://rnuhtmdkkygpoujpikdl.supabase.co/functions/v1/passos';
+const TRK_HAB = ['Creatina', 'Dieta em dia', 'Treino', 'Alongamento / mobilidade', 'Sem doce'];
+const trkCfgPadrao = () => ({metaAgua:3000, metaPassos:10000, metaSono:7, habitos:[...TRK_HAB]});
+async function trkCarrega(dia){
+  S.trk = S.trk || {};
+  const base = 'sessoes/'+S.me+'/tracker/';
+  try {
+    if (!S.trk.cfg){ const c = await S.db.doc(base+'config').get(); S.trk.cfg = {...trkCfgPadrao(), ...(c.exists ? c.data() : {})}; }
+    const d = await S.db.doc(base+dia).get(); S.trk.dia = dia; S.trk.dado = d.exists ? d.data() : {};
+    const col = await S.db.collection('sessoes/'+S.me+'/tracker').get();
+    S.trk.hist = new Map(col.docs.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.id)).map(x => [x.id, x.data()]));
+  } catch(e){ S.trk.dado = S.trk.dado || {}; S.trk.hist = S.trk.hist || new Map(); }
+  schedule();
+}
+let trkTimer = null;
+function trkSalva(){
+  const t = S.trk; if (!t || !t.dia) return;
+  t.dado.upd = Date.now(); t.hist.set(t.dia, {...t.dado});
+  clearTimeout(trkTimer); trkTimer = setTimeout(() => { S.db.doc('sessoes/'+S.me+'/tracker/'+t.dia).set(t.dado).catch(() => toast('Não consegui salvar. Confira a internet.')); }, 500);
+}
+const trkSalvaCfg = () => S.db.doc('sessoes/'+S.me+'/tracker/config').set(S.trk.cfg).catch(() => {});
+function trkPct(d, cfg){
+  if (!d) return 0;
+  const partes = [Math.min(1, (d.agua || 0) / (cfg.metaAgua || 3000)), Math.min(1, (d.passos || 0) / (cfg.metaPassos || 10000)), d.sono ? Math.min(1, d.sono / (cfg.metaSono || 7)) : 0,
+    ...(cfg.habitos || []).map(h => (d.checks || {})[h] ? 1 : 0)];
+  return Math.round(partes.reduce((a, b) => a + b, 0) / partes.length * 100);
+}
+function trackerCard(){
+  if (!temTracker()) return null;
+  if (!S.trk){ S.trk = {carregando:true}; trkCarrega(today()).then(() => { if (S.trk) S.trk.carregando = false; }); }
+  const t = today(), d = S.trk && S.trk.hist ? S.trk.hist.get(t) : null, cfg = (S.trk && S.trk.cfg) || trkCfgPadrao();
+  const p = trkPct(d, cfg);
+  return el('div',{class:'card pad', style:'margin:0 0 12px;cursor:pointer', onclick:() => go('tracker')},
+    el('div',{class:'row', style:'align-items:center'},
+      el('div',{style:'flex:1;min-width:0'}, el('div',{class:'nm', text:'✅ Tracker do dia'}),
+        el('div',{class:'mut', style:'font-size:13px;margin-top:2px', text: d ? ((d.agua || 0)+' ml de água · '+(d.passos || 0).toLocaleString('pt-BR')+' passos · '+p+'% do dia') : 'Água, passos, sono e hábitos'})),
+      el('span',{class:'btn ghost sm', style:'width:auto;flex:none', text:'Abrir →'})));
+}
+function trkBarra(v, meta){ const p = Math.max(0, Math.min(100, Math.round(v / (meta || 1) * 100)));
+  return el('div',{style:'height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:8px'}, el('div',{style:'height:100%;width:'+p+'%;background:'+(p >= 100 ? '#22c55e' : 'var(--acc)')+';border-radius:4px'})); }
+function trackerView(){
+  const wrap = el('div',{class:'wrap'});
+  if (!temTracker()){ wrap.append(el('div',{class:'mut', text:'Área disponível só para o Léo e a Roberta.'})); return wrap; }
+  const t = S.trk || {};
+  const dia = t.dia || today();
+  if (!t.dado || t.dia !== dia || !t.cfg){ if (!t.carregando){ S.trk = {...t, carregando:true}; trkCarrega(dia).then(() => { if (S.trk) S.trk.carregando = false; }); }
+    wrap.append(el('div',{class:'mut', style:'padding:30px 0;text-align:center', text:'Carregando…'})); return wrap; }
+  const d = t.dado, cfg = t.cfg;
+  const mudaDia = n => { const nd = addDays(dia, n); if (nd > today()) return; S.trk.dia = nd; S.trk.dado = null; S.trk.carregando = false; render(); };
+  wrap.append(el('div',{class:'row', style:'align-items:center;gap:8px;margin-bottom:6px'},
+    el('button',{class:'link', text:'← Início', onclick:() => go('home')}),
+    el('h2',{style:'margin:0;flex:1', text:'Tracker'}),
+    el('button',{class:'link', text:'⚙︎ Metas', onclick:() => trkMetas()})));
+  wrap.append(el('div',{class:'row', style:'align-items:center;justify-content:space-between;margin:4px 0 12px'},
+    el('button',{class:'btn ghost sm', style:'width:auto', text:'‹', onclick:() => mudaDia(-1)}),
+    el('div',{style:'text-align:center'}, el('div',{class:'nm', text: dia === today() ? 'Hoje' : dia === addDays(today(), -1) ? 'Ontem' : fmtDate(dia)}), el('div',{class:'mut', style:'font-size:12px', text:trkPct(d, cfg)+'% do dia concluído'})),
+    el('button',{class:'btn ghost sm', style:'width:auto', disabled: dia >= today() ? true : null, text:'›', onclick:() => mudaDia(1)})));
+  // semana
+  const sem = el('div',{style:'display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:14px'});
+  for (let i = 6; i >= 0; i--){ const di = addDays(today(), -i), p = trkPct(t.hist.get(di), cfg);
+    sem.append(el('div',{style:'text-align:center;cursor:pointer', onclick:() => { S.trk.dia = di; S.trk.dado = null; S.trk.carregando = false; render(); }},
+      el('div',{style:'height:38px;border-radius:9px;display:flex;align-items:end;overflow:hidden;background:var(--line);'+(di === dia ? 'outline:2px solid var(--acc);' : '')}, el('div',{style:'width:100%;height:'+Math.max(4, p)+'%;background:'+(p >= 80 ? '#22c55e' : 'var(--acc)')})),
+      el('div',{class:'mut', style:'font-size:11px;margin-top:3px', text:['D','S','T','Q','Q','S','S'][new Date(di+'T12:00:00').getDay()]}))); }
+  wrap.append(sem);
+  // água
+  const agua = d.agua || 0;
+  const addAgua = n => { d.agua = Math.max(0, (d.agua || 0) + n); trkSalva(); render(); };
+  wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
+    el('div',{class:'row', style:'align-items:baseline'}, el('div',{class:'nm', style:'flex:1', text:'💧 Água'}), el('div',{style:'font-weight:800;font-size:18px', text:(agua/1000).toLocaleString('pt-BR', {maximumFractionDigits:2})+' L'}), el('div',{class:'mut', style:'font-size:13px;margin-left:6px', text:'/ '+((cfg.metaAgua || 3000)/1000).toLocaleString('pt-BR')+' L'})),
+    trkBarra(agua, cfg.metaAgua),
+    el('div',{class:'row', style:'gap:6px;margin-top:10px'},
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'−250', onclick:() => addAgua(-250)}),
+      el('button',{class:'btn sm', style:'flex:1', text:'+250', onclick:() => addAgua(250)}),
+      el('button',{class:'btn sm', style:'flex:1', text:'+500', onclick:() => addAgua(500)}),
+      el('button',{class:'btn ghost sm', style:'flex:1', text:'+1 L', onclick:() => addAgua(1000)}))));
+  // passos
+  const passos = d.passos || 0;
+  const inpP = el('input',{type:'text', inputmode:'numeric', placeholder:'digitar passos', value: passos ? String(passos) : '', style:'flex:1',
+    onchange: e => { const v = parseInt(String(e.target.value).replace(/\D/g, ''), 10); d.passos = isFinite(v) ? v : 0; d.passosSrc = 'manual'; trkSalva(); render(); }});
+  wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
+    el('div',{class:'row', style:'align-items:baseline'}, el('div',{class:'nm', style:'flex:1', text:'👟 Passos'}), el('div',{style:'font-weight:800;font-size:18px', text:passos.toLocaleString('pt-BR')}), el('div',{class:'mut', style:'font-size:13px;margin-left:6px', text:'/ '+(cfg.metaPassos || 10000).toLocaleString('pt-BR')})),
+    trkBarra(passos, cfg.metaPassos),
+    d.passosSrc === 'atalho' && d.passosEm ? el('div',{class:'mut', style:'font-size:12px;margin-top:6px', text:'Atualizado automático pelo iPhone às '+new Date(d.passosEm).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}) : null,
+    el('div',{class:'row', style:'gap:6px;margin-top:10px'}, inpP),
+    el('button',{class:'link', style:'margin-top:8px;font-size:13px', text: cfg.token ? '📲 Passos automáticos: ver como configurar' : '📲 Puxar os passos do celular automático', onclick:() => trkAtalho()})));
+  // sono
+  const sono = d.sono || 0;
+  const mudaSono = n => { d.sono = Math.max(0, Math.min(14, Math.round(((d.sono || 0) + n) * 2) / 2)); trkSalva(); render(); };
+  wrap.append(el('div',{class:'card pad', style:'margin-bottom:10px'},
+    el('div',{class:'row', style:'align-items:center'}, el('div',{class:'nm', style:'flex:1', text:'😴 Sono'}),
+      el('button',{class:'btn ghost sm', style:'width:auto', text:'−', onclick:() => mudaSono(-0.5)}),
+      el('div',{style:'font-weight:800;font-size:18px;min-width:70px;text-align:center', text: sono ? String(sono).replace('.', ',')+' h' : '—'}),
+      el('button',{class:'btn ghost sm', style:'width:auto', text:'+', onclick:() => mudaSono(sono ? 0.5 : 7)})),
+    trkBarra(sono, cfg.metaSono)));
+  // hábitos
+  const hab = el('div',{class:'card pad', style:'margin-bottom:10px'}, el('div',{class:'row', style:'align-items:center;margin-bottom:6px'}, el('div',{class:'nm', style:'flex:1', text:'📋 Hábitos do dia'}), el('button',{class:'link', style:'font-size:13px', text:'editar', onclick:() => trkHabitos()})));
+  d.checks = d.checks || {};
+  for (const h of cfg.habitos || []){ const on = !!d.checks[h];
+    hab.append(el('div',{style:'display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer', onclick:() => { d.checks[h] = !on; trkSalva(); render(); }},
+      el('div',{style:'width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;'+(on ? 'background:#22c55e' : 'border:2px solid var(--line)'), text: on ? '✓' : ''}),
+      el('div',{style:'flex:1;'+(on ? 'opacity:.6;text-decoration:line-through' : ''), text:h}))); }
+  wrap.append(hab);
+  return wrap;
+}
+function trkMetas(){
+  const cfg = S.trk.cfg;
+  const a = el('input',{type:'text', inputmode:'numeric', value:String(cfg.metaAgua || 3000)}), p = el('input',{type:'text', inputmode:'numeric', value:String(cfg.metaPassos || 10000)}), s = el('input',{type:'text', inputmode:'decimal', value:String(cfg.metaSono || 7).replace('.', ',')});
+  sheet('Metas do dia', el('div',{}, el('label',{text:'Água (ml por dia)'}), a, el('label',{text:'Passos por dia'}), p, el('label',{text:'Sono (horas)'}), s,
+    el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Salvar', onclick:() => {
+      const n = x => parseFloat(String(x.value).replace(/\./g, '').replace(',', '.'));
+      cfg.metaAgua = n(a) || 3000; cfg.metaPassos = n(p) || 10000; cfg.metaSono = parseFloat(String(s.value).replace(',', '.')) || 7; trkSalvaCfg(); closeSheet(); render(); }})));
+}
+function trkHabitos(){
+  const cfg = S.trk.cfg, lista = [...(cfg.habitos || [])];
+  const box = el('div',{});
+  const desenha = () => { box.replaceChildren(...lista.map((h, i) => el('div',{class:'row', style:'align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)'}, el('div',{style:'flex:1', text:h}), el('button',{class:'link', style:'color:#ef4444', text:'tirar', onclick:() => { lista.splice(i, 1); desenha(); }}))),
+    el('div',{class:'row', style:'gap:6px;margin-top:10px'}, (() => { const inp = el('input',{placeholder:'novo hábito (ex.: vitamina D)', style:'flex:1'}); return [inp, el('button',{class:'btn sm', style:'width:auto', text:'＋', onclick:() => { const v = inp.value.trim(); if (v && !lista.includes(v)){ lista.push(v); desenha(); } }})]; })()),
+    el('button',{class:'btn', style:'width:100%;margin-top:12px', text:'Salvar', onclick:() => { cfg.habitos = lista; trkSalvaCfg(); closeSheet(); render(); }})); };
+  desenha(); sheet('Hábitos do dia', box);
+}
+function trkAtalho(){
+  const cfg = S.trk.cfg;
+  if (!cfg.token){ cfg.token = (newId() + newId()).replace(/-/g, '').slice(0, 32); trkSalvaCfg(); }
+  const urlCod = TRK_FUNC+'?codigo='+cfg.token;
+  const copia = (txt, ok) => { try { navigator.clipboard.writeText(txt).then(() => toast(ok)); } catch(e){ toast('Não consegui copiar'); } };
+  const passo = (n, txt) => el('div',{style:'display:flex;gap:10px;margin:8px 0'}, el('b',{style:'min-width:22px;height:22px;border-radius:11px;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px', text:String(n)}), el('div',{style:'flex:1;font-size:14px;line-height:1.45', text:txt}));
+  const campo = (rot, val, ok) => [el('label',{text:rot}), el('div',{class:'row', style:'gap:6px'}, el('input',{readonly:true, value:val, style:'flex:1;font-size:12px'}), el('button',{class:'btn sm', style:'width:auto', text:'Copiar', onclick:() => copia(val, ok)}))];
+  const iph = el('div',{},
+    el('div',{class:'mut', style:'font-size:13px;line-height:1.45', text:'O app Atalhos do iPhone lê os passos do app Saúde e manda para cá, sozinho, todo dia.'}),
+    passo(1, 'Abra o app Atalhos → aba "Automação" → "＋" → "Horário do Dia". Escolha 21:00 (ou a hora que quiser), "Diariamente" e marque "Executar Imediatamente".'),
+    passo(2, 'Adicione a ação "Encontrar Amostras de Saúde": Tipo = Passos, Data de Início = Hoje.'),
+    passo(3, 'Adicione "Calcular Estatísticas": Soma das Amostras de Saúde.'),
+    passo(4, 'Adicione "Obter Conteúdo do URL" e cole o endereço abaixo (ele já leva o seu código). Toque em "Mostrar Mais": Método = POST, Corpo da Solicitação = JSON.'),
+    passo(5, 'No JSON, crie 1 campo de Número chamado "passos" e coloque nele a variável "Estatísticas" (o resultado da soma).'),
+    ...campo('Endereço com o seu código', urlCod, 'Endereço copiado'),
+    el('div',{class:'mut', style:'font-size:12px;margin-top:8px;line-height:1.45', text:'Rode o atalho uma vez na mão para testar. Para atualizar mais vezes no dia, crie outras automações em outros horários: ele sempre grava o total do dia.'}));
+  const andr = el('div',{},
+    el('div',{class:'mut', style:'font-size:13px;line-height:1.45', text:'No Android os passos ficam no Health Connect (juntando Google Fit, Samsung Health, relógio etc.). O app gratuito "HC Webhook" lê de lá e manda para cá sozinho.'}),
+    passo(1, 'Instale o "HC Webhook" na Play Store e abra. Dê permissão de leitura de Passos no Health Connect.'),
+    passo(2, 'Em tipos de dados, marque só "Steps" (passos).'),
+    passo(3, 'Adicione um webhook e cole o endereço abaixo (ele já leva o código). Se o app tiver "cabeçalho personalizado", coloque também: nome x-api-key e valor = seu código.'),
+    passo(4, 'Escolha sincronizar por horário (ex.: a cada 1 hora, ou às 12h e 21h) e toque em "Sincronizar agora" para testar.'),
+    ...campo('Endereço do webhook', urlCod, 'Endereço copiado'),
+    ...campo('Seu código (para o cabeçalho x-api-key)', cfg.token, 'Código copiado'));
+  const corpo = el('div',{}, iph);
+  const abas = el('div',{class:'row', style:'gap:6px;margin-bottom:10px'});
+  const bt = (txt, qual) => el('button',{class:'btn sm'+(qual === 'i' ? '' : ' ghost'), style:'flex:1', text:txt, onclick:e => { [...abas.children].forEach(b => b.classList.add('ghost')); e.currentTarget.classList.remove('ghost'); corpo.replaceChildren(qual === 'i' ? iph : andr); }});
+  abas.append(bt(' iPhone', 'i'), bt('🤖 Android', 'a'));
+  sheet('Passos automáticos', el('div',{}, abas, corpo,
+    el('div',{class:'mut', style:'font-size:12px;margin-top:12px;line-height:1.45', text:'O código é pessoal: não compartilhe. Sem automático, dá para digitar os passos no tracker.'}),
+    el('button',{class:'btn ghost sm', style:'width:100%;margin-top:10px', text:'Gerar código novo (o antigo para de funcionar)', onclick:() => { cfg.token = (newId() + newId()).replace(/-/g, '').slice(0, 32); trkSalvaCfg(); closeSheet(); trkAtalho(); }})));
+}
 function homeAluno(){
   const wrap = el('div',{class:'home'}), t = today();
   wrap.append(topoOla('👋'));
+  { const tc = trackerCard(); if (tc) wrap.append(tc); }
   const sts = storiesHoje(); if (sts) wrap.append(sts);
   // cartão principal: dias seguidos + treino de hoje
   const ds = userDates(S.me), st = streak(S.me);
@@ -1899,6 +2056,7 @@ const PROVA = {nome:'HYROX São Paulo (dupla)', data:'2027-05-08', fim:'2027-05-
 function painelView(){
   const wrap = el('div',{class:'home'}), t = today();
   wrap.append(topoOla('💪'));
+  { const tc = trackerCard(); if (tc) wrap.append(tc); }
   if ((S.assignedList || []).length && t <= PROVA.fim){
     const d = Math.round((new Date(PROVA.data+'T12:00:00') - new Date(t+'T12:00:00')) / 864e5);
     wrap.append(el('div',{class:'card pad', style:'margin:0 0 12px;cursor:pointer', onclick:() => go('meutreino')},
