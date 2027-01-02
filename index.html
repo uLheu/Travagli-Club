@@ -1819,9 +1819,10 @@ function storiesHoje(){
 }
 const emojiRef = n => { n = semAcento(n); return n.includes('cafe') ? '🍳' : n.includes('almoco') ? '🍚' : n.includes('jantar') ? '🍽️' : n.includes('pre') ? '⚡' : n.includes('pos') ? '🥤' : n.includes('ceia') ? '🌙' : n.includes('lanche') ? '🍌' : '🥗'; };
 // ---------- Tracker do dia (só para o Léo e a Roberta, no RV Club) ----------
-const TRACKER_UIDS = new Set(['cd8a318e-8f65-4811-a5be-28e9a4d91077', '4cb1bca7-11f9-4f07-94cf-4a6bf210b101']);
+// RV Club: Roberta e Léo · Travagli Club: Léo e Roberta
+const TRACKER_UIDS = new Set(['cd8a318e-8f65-4811-a5be-28e9a4d91077', '4cb1bca7-11f9-4f07-94cf-4a6bf210b101', '23478927-fca5-4c89-8bf8-41b7fa8d54dd', 'cb2eb496-3cdb-4eff-af60-3088f5a49d4b']);
 const temTracker = () => !!S.me && TRACKER_UIDS.has(S.me);
-const TRK_FUNC = 'https://rnuhtmdkkygpoujpikdl.supabase.co/functions/v1/passos';
+const TRK_FUNC = SUPABASE_URL+'/functions/v1/passos';
 const TRK_HAB = ['Creatina', 'Dieta em dia', 'Treino', 'Alongamento / mobilidade', 'Sem doce'];
 const trkCfgPadrao = () => ({metaAgua:3000, metaPassos:10000, metaSono:7, habitos:[...TRK_HAB]});
 async function trkCarrega(dia){
